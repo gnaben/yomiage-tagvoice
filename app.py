@@ -44,6 +44,23 @@ def model_labels():
     ]
 
 
+def voice_labels(voices):
+    """声のリスト [{"name", "id"}] から、プルダウンに出す [(表示, ID)] を作る。
+
+    名前があれば「名前 (ID の先頭…)」、無ければ ID をそのまま。表示は重ならないようにする。
+    """
+    out = {}
+    for v in voices:
+        voice, name = v["id"], v["name"]
+        label = voice
+        if name:
+            label = f"{name} ({voice[:8]}…)" if len(voice) > 12 else f"{name} ({voice})"
+            if label in out:
+                label = f"{name} ({voice})"
+        out[label] = voice
+    return list(out.items())
+
+
 def build_presets(labels):
     """今のタグ一覧 {キー: 表示名} から、フィルタのプリセット [(名前, ON にするキー)] を作る。"""
     keys = list(labels)
@@ -86,6 +103,56 @@ def already_running():
     return False
 
 
+class VoiceField:
+    """声を選ぶ欄。リストから選ぶことも、ID を直接書くこともできる（モデルの欄と同じ操作）。
+
+    欄には名前つきの表示が入るので、ID は voice_id() で読み、set_voice() で入れる。
+    empty を渡すと、「声を指定しない」を表す選択肢として、その文字列を一覧の先頭に出す。
+    """
+
+    def __init__(self, parent, engine, width, empty=""):
+        self.engine = engine
+        self.empty = empty
+        self.var = tk.StringVar()
+        self.combo = ttk.Combobox(parent, textvariable=self.var, width=width)
+        self.labels = []
+        self.reload()
+
+    def reload(self):
+        """声のリストが変わったら、一覧と表示を作り直す。選んでいた声と、書きかけの文字は保つ。"""
+        current = self.voice_id()  # 変わる前の一覧で読む
+        self.labels = voice_labels(self.engine.voice_list())
+        self.combo.config(values=([self.empty] if self.empty else []) + [label for label, _ in self.labels])
+        if current is not None:
+            self.set_voice(current)
+
+    def voice_id(self):
+        """欄が指す声の ID。空なら ""。ID として読めない文字列なら None。"""
+        text = self.var.get().strip()
+        if not text or text == self.empty:
+            return ""
+        for label, voice in self.labels:
+            if text in (label, voice):
+                return voice
+        named = [v["id"] for v in self.engine.voice_list() if v["name"] == text]
+        if len(named) == 1:  # 名前だけを書いたとき
+            return named[0]
+        # 表示を途中まで消したものなどを、ID として送らないようにする
+        if any(c.isspace() or c == "…" for c in text):
+            return None
+        return eng.optional_name(text)  # 長すぎるものは None
+
+    def set_voice(self, voice):
+        text = next((label for label, v in self.labels if v == voice), voice) or self.empty
+        if text != self.var.get():  # 同じなら触らない（カーソルの位置と、横の一言を保つ）
+            self.var.set(text)
+
+    def typed(self):
+        """言語の切り替えで作り直すときに、set_voice() に渡して持ち越す値。"""
+        voice = self.voice_id()
+        return self.var.get() if voice is None else voice
+
+
 class App:
     def __init__(self, root, engine, ws=None, shared=None):
         self.root = root
@@ -96,6 +163,7 @@ class App:
         self.state_info = ("idle", 0)
         self.note = ("", {})  # 履歴の上に出す一言（i18n のキーと穴埋め）
         self.tag_editor = None
+        self.voice_editor = None
         self.composer = None
         self._vol_job = None
         root.title(eng.APP_TITLE)
@@ -157,17 +225,21 @@ class App:
         self.model_combo.bind("<<ComboboxSelected>>", self.on_model_selected)
         tip(self, self.model_combo, "tip.model")
         ttk.Label(voice, text=t("voice_id")).pack(side="left")
-        self.voice = tk.StringVar(value=s["tts_reference_id"])
-        voice_entry = ttk.Entry(voice, textvariable=self.voice, width=36)
-        voice_entry.pack(side="left", padx=4)
-        tip(self, voice_entry, "tip.voice_id")
+        self.voice_field = VoiceField(voice, engine, width=36)
+        self.voice_field.set_voice(s["tts_reference_id"])
+        self.voice = self.voice_field.var
+        self.voice_field.combo.pack(side="left", padx=4)
+        self.voice_field.combo.bind("<<ComboboxSelected>>", self.on_voice_selected)
+        tip(self, self.voice_field.combo, "tip.voice_id")
         tip(self, ttk.Button(voice, text=t("apply"), command=self.on_voice_apply),
             "tip.apply").pack(side="left", padx=4)
         tip(self, ttk.Button(voice, text=t("reset_default"), command=self.on_voice_default),
             "tip.reset_default").pack(side="left")
+        tip(self, ttk.Button(voice, text=t("voices.open"), command=self.open_voice_editor),
+            "tip.voices.open").pack(side="left", padx=4)
         self.voice_note = ttk.Label(voice, text="")
         self.voice_note.pack(side="left", padx=8)
-        for e in (self.model_combo, voice_entry):
+        for e in (self.model_combo, self.voice_field.combo):
             e.bind("<Return>", lambda _e: self.on_voice_apply())
         for var in (self.model, self.voice):
             var.trace_add("write", lambda *_: self.sync_voice_note())
@@ -239,6 +311,7 @@ class App:
         regen = ttk.Frame(root, padding=(8, 0, 8, 8))
         regen.pack(fill="x")
         ttk.Label(regen, text=t("regen.label")).pack(side="left")
+        ttk.Label(regen, text=t("model")).pack(side="left", padx=(8, 0))
         self.regen_model = tk.StringVar(value=s["tts_model"])
         self.regen_combo = ttk.Combobox(
             regen, textvariable=self.regen_model, width=16, values=model_labels()
@@ -247,6 +320,13 @@ class App:
         self.regen_combo.bind("<<ComboboxSelected>>", self.on_regen_model_selected)
         self.regen_combo.bind("<Return>", lambda _e: self.on_regen())
         tip(self, self.regen_combo, "tip.regen_model")
+        ttk.Label(regen, text=t("regen.voice")).pack(side="left")
+        self.regen_voice = VoiceField(regen, engine, width=36, empty=t("regen.same_voice"))
+        self.regen_voice.combo.pack(side="left", padx=6)
+        self.regen_voice.combo.bind(
+            "<<ComboboxSelected>>", lambda _e: self.regen_voice.combo.selection_clear())
+        self.regen_voice.combo.bind("<Return>", lambda _e: self.on_regen())
+        tip(self, self.regen_voice.combo, "tip.regen_voice")
         tip(self, ttk.Button(regen, text=t("regen.button"), command=self.on_regen),
             "tip.regen_button").pack(side="left")
         self.regen_note = ttk.Label(regen, text="")
@@ -301,14 +381,17 @@ class App:
         selected = self.tree.selection()
         draft = self.composer.snapshot() if self.window_open(self.composer) else None
         editing_tags = self.window_open(self.tag_editor)
-        typed = (self.model.get(), self.voice.get(), self.regen_model.get())  # 書きかけの欄も持ち越す
+        editing_voices = self.window_open(self.voice_editor)
+        # 書きかけの欄も持ち越す
+        typed = (self.model.get(), self.voice_field.typed(), self.regen_model.get(), self.regen_voice.typed())
         for w in self.root.winfo_children():  # 小窓とメニューも子なので、一緒に消える
             w.destroy()
-        self.tag_editor = self.composer = None
+        self.tag_editor = self.voice_editor = self.composer = None
         self.build()
         self.model.set(typed[0])
-        self.voice.set(typed[1])
+        self.voice_field.set_voice(typed[1])
         self.regen_model.set(typed[2])
+        self.regen_voice.set_voice(typed[3])
         if selected and self.tree.exists(selected[0]):
             self.tree.selection_set(selected[0])
         if draft is not None:
@@ -316,6 +399,8 @@ class App:
             self.composer.restore(draft)
         if editing_tags:
             self.open_tag_editor()
+        if editing_voices:
+            self.open_voice_editor()
 
     def tree_tip(self):
         """履歴の、マウスの下にある場所の説明。見出しなら列の意味、行なら使える操作。"""
@@ -404,6 +489,12 @@ class App:
             return
         self.tag_editor = TagEditor(self.root, self.engine)
 
+    def open_voice_editor(self):
+        if self.window_open(self.voice_editor):
+            self.voice_editor.win.lift()
+            return
+        self.voice_editor = VoiceEditor(self.root, self.engine)
+
     def on_preset(self, _event=None):
         chosen = dict(self.presets).get(self.preset.get())
         if chosen is None:
@@ -457,14 +548,18 @@ class App:
 
     # ---- 音声（モデルと声） ----
     def on_voice_apply(self):
-        model, voice = self.model.get().strip(), self.voice.get().strip()
+        model, voice = self.model.get().strip(), self.voice_field.voice_id()
         if not model:  # モデル名が空では Fish を呼べないので、今の設定に戻す
             self.model.set(self.engine.settings["tts_model"])
             self.voice_note.config(text=t("note.model_empty"))
             return
+        if voice is None:
+            self.voice_note.config(text=t("note.voice_bad"))
+            return
         self.model.set(model)
-        self.voice.set(voice)
         self.engine.update_settings(tts_model=model, tts_reference_id=voice)
+        self.voice_field.reload()  # 初めての ID なら、リストに増えている
+        self.voice_field.set_voice(voice)
         self.voice_note.config(text=t("note.applied"))
 
     def on_model_selected(self, _event=None):
@@ -475,14 +570,26 @@ class App:
             self.model_combo.selection_clear()
             self.on_voice_apply()
 
+    def on_voice_selected(self, _event=None):
+        """プルダウンから声を選んだら、モデルと同じように、すぐ適用する。"""
+        self.voice_field.combo.selection_clear()
+        self.on_voice_apply()
+
+    def reload_voices(self):
+        """声のリストが変わったとき（新しい声が届いた・名前を付けた・消した）、プルダウンに反映する。"""
+        self.voice_field.reload()
+        self.regen_voice.reload()
+        if self.window_open(self.voice_editor):
+            self.voice_editor.reload()
+
     def on_voice_default(self):
         self.model.set(eng.TTS_MODEL)
-        self.voice.set(eng.DEFAULT_VOICE)
+        self.voice_field.set_voice(eng.DEFAULT_VOICE)
         self.on_voice_apply()
 
     def sync_voice_note(self):
         s = self.engine.settings
-        same = (self.model.get().strip(), self.voice.get().strip()) == (
+        same = (self.model.get().strip(), self.voice_field.voice_id()) == (
             s["tts_model"], s["tts_reference_id"])
         self.voice_note.config(text="" if same else t("note.unapplied"))
 
@@ -503,7 +610,8 @@ class App:
         self.volume.set(s["volume"])
         self.vol_label.config(text=str(s["volume"]))
         self.model.set(s["tts_model"])
-        self.voice.set(s["tts_reference_id"])
+        self.reload_voices()
+        self.voice_field.set_voice(s["tts_reference_id"])
         self.voice_note.config(text="")
         self.shared_on.set(s["shared_enabled"])
         self.shared_interval.set(str(s["shared_interval"]))
@@ -546,14 +654,16 @@ class App:
 
     def on_regen(self):
         sel = self.tree.selection()
-        model = self.regen_model.get().strip()
+        model, voice = self.regen_model.get().strip(), self.regen_voice.voice_id()
         if not sel:
             self.set_note("note.select_row")
         elif not model:
             self.set_note("note.model_required")
+        elif voice is None:
+            self.set_note("note.voice_bad")
         else:
             self.set_note()
-            self.engine.replay_with_model(sel[0], model)
+            self.engine.replay_with_model(sel[0], model, voice or None)  # 空なら元の声のまま
 
     def on_right_click(self, event):
         row = self.tree.identify_row(event.y)
@@ -625,7 +735,7 @@ class App:
         if not h.get("model"):
             return t("dash")  # 生成していないもの（除外・破棄）と、この列ができる前の履歴
         if h.get("regen_of"):
-            return t("model.regen", model=h["model"])  # 履歴から、モデルを変えて作り直したもの
+            return t("model.regen", model=h["model"])  # 履歴から、モデルや声を変えて作り直したもの
         if h.get("req_model") == h["model"]:
             return t("model.requested", model=h["model"])  # 送り手がメッセージで指定したモデル
         return h["model"]
@@ -686,6 +796,8 @@ class App:
                 elif ev[0] == "settings":
                     self.load_settings_into_widgets()
                     history_changed = False  # いま作り直した
+                elif ev[0] == "voices":
+                    self.reload_voices()
                 elif ev[0] == "ws":
                     self.ws_info = ev[1:]
                     self.show_ws()
@@ -975,6 +1087,105 @@ class TagEditor:
         keys.insert(j, keys.pop(i))
         labels = self.labels()
         return self.apply({k: labels[k] for k in keys}, key)
+
+
+class VoiceEditor:
+    """声のリストの名前付けと削除をする小窓。変更はすぐ保存される。
+
+    ID を足すボタンは無い（一度使った声は自動で入る）。
+    """
+
+    def __init__(self, parent, engine):
+        self.engine = engine
+        self.tips = []
+        self.editing = None  # 名前の欄に出している声の ID
+        self.win = tk.Toplevel(parent)
+        self.win.title(t("voices.title"))
+        self.win.geometry("560x360")
+        self.win.transient(parent)
+        frame = ttk.Frame(self.win, padding=8)
+        frame.pack(fill="both", expand=True)
+        # 下の段から先に置く（窓を縮めても、ボタンが隠れないように）
+        ttk.Label(frame, wraplength=530, foreground="#555555",
+                  text=t("voices.help")).pack(side="bottom", fill="x", pady=(4, 0))
+        self.note = ttk.Label(frame, text="", foreground="#b00020", wraplength=530)
+        self.note.pack(side="bottom", fill="x", pady=(6, 0))
+        form = ttk.Frame(frame)
+        form.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Label(form, text=t("voices.name")).pack(side="left")
+        self.name = tk.StringVar()
+        entry = ttk.Entry(form, textvariable=self.name, width=24)
+        entry.pack(side="left", padx=4)
+        entry.bind("<Return>", lambda _e: self.rename())
+        tip(self, entry, "tip.voices.name")
+        tip(self, ttk.Button(form, text=t("voices.rename"), command=self.rename),
+            "tip.voices.rename").pack(side="left")
+        ttk.Button(form, text=t("close"), command=self.win.destroy).pack(side="right")
+        # 名前の保存と間違えて押さないように、離して置く
+        tip(self, ttk.Button(form, text=t("voices.delete"), command=self.delete),
+            "tip.voices.delete").pack(side="right", padx=(0, 12))
+
+        box = ttk.Frame(frame)
+        box.pack(side="top", fill="both", expand=True)
+        self.tree = ttk.Treeview(box, columns=("name", "id"), show="headings", selectmode="browse", height=8)
+        self.tree.heading("name", text=t("voices.name"))
+        self.tree.heading("id", text=t("voices.col_id"))
+        self.tree.column("name", width=200)
+        self.tree.column("id", width=300)
+        sb = ttk.Scrollbar(box, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self.on_select())
+        self.reload()
+
+    def selected(self):
+        """選んでいる行の {"name", "id"}。無ければ None。"""
+        sel = self.tree.selection()
+        return next((v for v in self.engine.voice_list() if sel and v["id"] == str(sel[0])), None)
+
+    def reload(self):
+        sel = self.tree.selection()
+        self.tree.delete(*self.tree.get_children())
+        for v in self.engine.voice_list():
+            self.tree.insert("", "end", iid=v["id"], values=(v["name"] or t("dash"), v["id"]))
+        if sel and self.tree.exists(sel[0]):
+            self.tree.selection_set(sel[0])
+
+    def on_select(self):
+        voice = self.selected()
+        # 一覧を作り直しただけ（新しい声が届いたなど）なら、書きかけの名前を消さない
+        if voice and voice["id"] != self.editing:
+            self.editing = voice["id"]
+            self.name.set(voice["name"])
+            self.note.config(text="")
+
+    def rename(self):
+        voice = self.selected()
+        if voice is None:
+            self.note.config(text=t("voices.select"))
+            return
+        self.engine.rename_voice(voice["id"], self.name.get())
+        self.note.config(text="")
+        self.reload()
+
+    def delete(self):
+        voice = self.selected()
+        if voice is None:
+            self.note.config(text=t("voices.select"))
+            return
+        if voice["id"] == self.engine.settings["tts_reference_id"]:
+            self.note.config(text=t("voices.in_use"))
+            return
+        shown = f"{voice['name']} ({voice['id']})" if voice["name"] else voice["id"]
+        if not messagebox.askyesno(t("voices.delete"), t("voices.confirm", voice=shown),
+                                   parent=self.win, default="no", icon="warning"):
+            return
+        self.engine.remove_voice(voice["id"])
+        self.editing = None
+        self.name.set("")
+        self.note.config(text="")
+        self.reload()
 
 
 def main():

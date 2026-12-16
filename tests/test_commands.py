@@ -240,6 +240,8 @@ class RunCommandTest(EngineCase):
         self.assertIs(again.settings["shared_commands"], False)
         new = self.saved()
         self.assertIs(new.pop("shared_commands"), False)
+        # 設定中の声は、声のリストにも入る（0.9.0 から）
+        self.assertEqual(new.pop("voice_list"), old.pop("voice_list") + [{"name": "", "id": "voice-a"}])
         self.assertEqual(new, old)
         for junk in ("yes", 1, None):  # bool 以外は ON にならない
             with open(path, "w", encoding="utf-8") as f:

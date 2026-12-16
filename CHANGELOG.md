@@ -6,6 +6,26 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.9.0 (2026-12-16)
+
+The app now remembers the voices you use, and can replay a past message in another voice.
+
+### Added
+
+- **Voice list.** Voice IDs you apply or use in the window, and voice IDs named in messages, are added to a list automatically, once each. The list is saved in `settings.json` (`voice_list`). See [The voice list](README.md#the-voice-list).
+- **Names for voices.** Press **Voice list…** to name a voice. The drop-downs show the name first, with the start of the ID after it. The same window removes voices you no longer need, after asking you to confirm.
+- **Replay in another voice.** The row for replaying a history entry has a voice drop-down next to the model. Audio already cached for the same text, voice and model is reused; otherwise it is generated and kept. Leave it at "Same voice as the original" to change only the model, as before.
+
+### Changed
+
+- The voice field is now a drop-down you can also type into, like the model field. Picking a voice applies it at once; a typed ID still needs Apply or Enter.
+- Text that cannot be a voice ID (with a space in it, or longer than 100 characters) is no longer accepted in the voice field.
+- "Replay with another model" is now called "Replay with another model or voice", and its button "Play with these settings".
+
+### Fixed
+
+- Replaying a message with another model switched to the voice in the settings if the original was made with Fish Audio's default voice (empty voice field) and the setting had been changed since. It now keeps the default voice.
+
 ## 0.8.0 (2026-12-12)
 
 Senders can now ask the app how it is set.

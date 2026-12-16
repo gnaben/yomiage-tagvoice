@@ -28,7 +28,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -96,6 +96,9 @@ def clean_ip(value):
     except ValueError:
         return None
 HISTORY_MAX = 200
+VOICE_NAME_MAX = 40
+# 声のリストの上限。送り手が違う ID を送り続けても、settings.json が膨らみ続けないようにする
+VOICE_LIST_MAX = 100
 CACHE_MAX = 50
 DONE_KEEP_SEC = 7 * 24 * 3600
 
@@ -108,6 +111,8 @@ DEFAULT_SETTINGS = {
     "language": DEFAULT_LANGUAGE,
     "tts_model": TTS_MODEL,  # Fish Audio の model ヘッダ。履歴の「モデル」列に出る
     "tts_reference_id": DEFAULT_VOICE,  # Fish Audio の声（reference_id）
+    # 一度使った声のリスト [{"name": 名前（無ければ空）, "id": reference_id}]。画面のプルダウンに出る
+    "voice_list": [{"name": "", "id": DEFAULT_VOICE}] if DEFAULT_VOICE else [],
     "export_dir": "",  # MP3 を最後に書き出したフォルダ（次回の保存ダイアログの初期位置）
     "ws_enabled": True,
     "ws_host": DEFAULT_WS_HOST,
@@ -147,6 +152,38 @@ def optional_name(value):
     if isinstance(value, str) and value.strip() and len(value.strip()) <= 100:
         return value.strip()
     return None
+
+
+def clean_voice_name(value):
+    """声の名前を整える。空白と改行は1つの空白にまとめる。文字列でなければ空（名前なし）。"""
+    return " ".join(value.split())[:VOICE_NAME_MAX].strip() if isinstance(value, str) else ""
+
+
+def clean_voice_list(value):
+    """settings.json の voice_list を整える。読めない項目と、同じ ID の2つ目からは捨てる。"""
+    out = {}
+    for item in value if isinstance(value, list) else []:
+        voice = optional_name(item.get("id")) if isinstance(item, dict) else None
+        if voice and voice not in out:
+            out[voice] = clean_voice_name(item.get("name"))
+    return [{"name": name, "id": voice} for voice, name in out.items()]
+
+
+def add_to_voice_list(voices, voice):
+    """声のリスト（その場で書き換える）に ID を足す。足したら True。空や登録済みの ID なら何もしない。
+
+    上限を超えたら、名前の無いものを古い順に捨てる。名前を付けたものは捨てない。
+    """
+    voice = optional_name(voice)
+    if not voice or any(v["id"] == voice for v in voices):
+        return False
+    if len(voices) >= VOICE_LIST_MAX:
+        oldest = next((i for i, v in enumerate(voices) if not v["name"]), None)
+        if oldest is None:
+            return False
+        del voices[oldest]
+    voices.append({"name": "", "id": voice})
+    return True
 
 
 def normalize_message(msg):
@@ -370,7 +407,7 @@ class Engine:
             os.makedirs(d, exist_ok=True)
         self.tts = tts
         self.player = player
-        self.events = queue.Queue()  # ("state", state, pending) / ("history",)
+        self.events = queue.Queue()  # ("state", state, pending) / ("history",) / ("voices",) など
         self.lock = threading.Lock()
         self.settings = self._load_settings()
         self._settings_mtime = self._mtime(self.settings_path)
@@ -437,6 +474,9 @@ class Engine:
             s["categories"] = {
                 c: on[c] if isinstance(on.get(c), bool) else True for c in s["category_labels"]
             }
+            if isinstance(saved.get("voice_list"), list):
+                s["voice_list"] = clean_voice_list(saved["voice_list"])
+        add_to_voice_list(s["voice_list"], s["tts_reference_id"])  # 設定中の声は、必ずリストに入れる
         i18n.set_language(s["language"])
         return s
 
@@ -479,9 +519,64 @@ class Engine:
                     self.settings["categories"].update(v)
                 else:
                     self.settings[k] = v
+            # 画面で設定した声も、リストに覚えておく
+            added = "tts_reference_id" in changes and add_to_voice_list(
+                self.settings["voice_list"], changes["tts_reference_id"])
             i18n.set_language(self.settings["language"])
             self._save_json(self.settings_path, self.settings)
             self._settings_mtime = self._mtime(self.settings_path)
+        if added:
+            self.events.put(("voices",))
+
+    # ---- 声のリスト ----
+    def voice_list(self):
+        """声のリスト [{"name", "id"}] の写し。登録した順。"""
+        with self.lock:
+            return [dict(v) for v in self.settings["voice_list"]]
+
+    def _change_voice_list(self, change):
+        """change(リスト) でその場で書き換え、True が返ったら保存して画面に知らせる。"""
+        with self.lock:
+            if not change(self.settings["voice_list"]):
+                return False
+            self._save_json(self.settings_path, self.settings)
+            self._settings_mtime = self._mtime(self.settings_path)
+        self.events.put(("voices",))
+        return True
+
+    def add_voice(self, voice):
+        """声の ID をリストに足す。足したら True。もう入っていれば何もしない。"""
+        added = self._change_voice_list(lambda voices: add_to_voice_list(voices, voice))
+        if added:
+            log(self.base, f"voice added to the list: {optional_name(voice)}")
+        return added
+
+    def _remember_voice(self, voice):
+        """発話の処理の途中で声を覚える。settings.json に書けなくても、発話は続ける。"""
+        try:
+            self.add_voice(voice)
+        except OSError as e:
+            log(self.base, f"could not save the voice list: {type(e).__name__}")
+
+    def rename_voice(self, voice, name):
+        """リストの声に名前を付ける（空にすると名前なしに戻る）。リストに無ければ False。"""
+        def change(voices):
+            entry = next((v for v in voices if v["id"] == voice), None)
+            if entry is None:
+                return False
+            entry["name"] = clean_voice_name(name)
+            return True
+        return self._change_voice_list(change)
+
+    def remove_voice(self, voice):
+        """リストから声を消す。消したら True。いま設定で使っている声は消さない。"""
+        def change(voices):
+            i = next((i for i, v in enumerate(voices) if v["id"] == voice), None)
+            if i is None or voice == self.settings["tts_reference_id"]:
+                return False
+            del voices[i]
+            return True
+        return self._change_voice_list(change)
 
     @staticmethod
     def _mtime(path):
@@ -637,13 +732,13 @@ class Engine:
         self._replays.put(entry["id"])
         return entry["id"]
 
-    def replay_with_model(self, entry_id, model):
-        """履歴の1件を、モデルを変えて再生する。
+    def replay_with_model(self, entry_id, model, voice=None):
+        """履歴の1件を、モデルや声を変えて再生する。voice が無ければ、元の発話の声のまま。
 
         同じテキスト・声・モデルの音声が残っていればそれを鳴らす（履歴は増えない）。
         無ければ新しく生成し、「再生成」として履歴に1件足す。
         """
-        self._replays.put((entry_id, model))
+        self._replays.put((entry_id, model, voice))
 
     def audio_path(self, entry_id):
         """履歴の1件の音声キャッシュ（opus）の場所。残っていなければ None。"""
@@ -847,6 +942,7 @@ class Engine:
                 self._move_done(path, suffix=".bad")
                 continue
             self._move_done(path)
+            self._remember_voice(req["req_voice"])  # 読み上げないもの（OFF・フィルタ除外）の声も覚える
             if not enabled:
                 self._add_history(text, category, "discarded_off", source, ip, **req)
                 log(self.base, f"discarded (speech OFF) [{category}] {via} {text[:40]!r}")
@@ -860,23 +956,31 @@ class Engine:
             return True
         return False
 
-    def _regenerate(self, entry_id, model):
+    def _regenerate(self, entry_id, model, voice=None):
         src = next((h for h in self.history if h["id"] == entry_id), None)
         model = optional_name(model)
         if not src or not model or src.get("kind") == "command":
             return
-        # 声は元の発話のものを引き継ぐ（まだ生成していなければ、指定か今の設定）
-        voice = src.get("reference_id") or src.get("req_voice") or self.settings["tts_reference_id"]
+        voice = optional_name(voice)
+        if voice:
+            self._remember_voice(voice)
+        else:
+            # 声の指定が無ければ、元の発話のものを引き継ぐ（まだ生成していなければ、指定か今の設定）。
+            # 空の文字列は「Fish 側の既定の声で作った」という記録なので、無い（None）とは区別する
+            voice = next((v for v in (src.get("reference_id"), src.get("req_voice")) if v is not None),
+                         self.settings["tts_reference_id"])
         with self.lock:
             candidates = list(reversed(self.history))
         for h in candidates:  # 同じテキスト・声・モデルの音声が残っていれば使い回す
             if (h["text"] == src["text"] and h.get("model") == model
                     and h.get("reference_id") == voice and h.get("audio")
                     and os.path.exists(os.path.join(self.cache_dir, h["audio"]))):
-                log(self.base, f"replay with model {model}: cache hit {src['text'][:40]!r}")
+                log(self.base, f"replay with model {model}, voice {voice or 'default'}:"
+                               f" cache hit {src['text'][:40]!r}")
                 self._speak(h)
                 return
-        log(self.base, f"replay with model {model}: regenerating {src['text'][:40]!r}")
+        log(self.base, f"replay with model {model}, voice {voice or 'default'}:"
+                       f" regenerating {src['text'][:40]!r}")
         entry = self._add_history(
             src["text"], src["category"], "waiting", src.get("source"), src.get("ip"),
             req_model=model, req_voice=voice,
@@ -902,7 +1006,9 @@ class Engine:
                 with self.lock:  # 生成のたびに今の設定を読むので、変更は次の生成から効く
                     # メッセージで指定があればそれを、無ければ設定の値を使う
                     model = entry.get("req_model") or self.settings["tts_model"]
-                    voice = entry.get("req_voice") or self.settings["tts_reference_id"]
+                    voice = entry.get("req_voice")
+                    if voice is None:  # 空は「Fish 側の既定の声」の指定（履歴からの再生成で入る）
+                        voice = self.settings["tts_reference_id"]
                 # 失敗しても、どのモデルと声で試したかは残す
                 entry["model"] = model
                 entry["reference_id"] = voice

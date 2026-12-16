@@ -19,6 +19,7 @@
  "language": "en",
  "tts_model": "drama-3",
  "tts_reference_id": "",
+ "voice_list": [],
  "export_dir": "",
  "ws_enabled": true,
  "ws_host": "127.0.0.1",

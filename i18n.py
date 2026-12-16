@@ -26,11 +26,12 @@ STRINGS = {
     "preset.join": {"ja": "＋", "en": " + "},
     "voice.title": {"ja": "音声（次の生成から有効）", "en": "Voice (applies from the next message)"},
     "model": {"ja": "モデル", "en": "Model"},
-    "voice_id": {"ja": "声 (reference_id、空なら Fish の既定)", "en": "Voice (reference_id, empty = Fish default)"},
+    "voice_id": {"ja": "声 (reference_id)", "en": "Voice (reference_id)"},
     "apply": {"ja": "適用", "en": "Apply"},
     "reset_default": {"ja": "既定に戻す", "en": "Reset to defaults"},
     "note.applied": {"ja": "適用しました", "en": "Applied"},
     "note.unapplied": {"ja": "未適用", "en": "Not applied yet"},
+    "note.voice_bad": {"ja": "声の ID として読めません", "en": "Not a valid voice ID"},
     "note.model_empty": {"ja": "モデルは空にできません", "en": "Model cannot be empty"},
     "model_note.default": {"ja": "既定・演技指示対応", "en": "default, follows acting directions"},
     "model_note.free": {"ja": "無料", "en": "free"},
@@ -40,8 +41,11 @@ STRINGS = {
     "stop": {"ja": "停止", "en": "Stop"},
     "replay_selected": {"ja": "選んだ履歴を再生", "en": "Replay selected"},
     "compose_open": {"ja": "文章を作って再生…", "en": "Write and speak…"},
-    "regen.label": {"ja": "選んだ履歴を、モデルを変えて再生", "en": "Replay selected with another model"},
-    "regen.button": {"ja": "このモデルで再生", "en": "Play with this model"},
+    "regen.label": {"ja": "選んだ履歴を、モデルや声を変えて再生:",
+                    "en": "Replay selected with another model or voice:"},
+    "regen.button": {"ja": "この設定で再生", "en": "Play with these settings"},
+    "regen.voice": {"ja": "声", "en": "Voice"},
+    "regen.same_voice": {"ja": "元の声のまま", "en": "Same voice as the original"},
     "note.select_row": {"ja": "履歴の行を選んでください", "en": "Select a history row first"},
     "note.model_required": {"ja": "モデル名を入れてください", "en": "Enter a model name"},
     "note.copied": {"ja": "テキストをコピーしました", "en": "Text copied"},
@@ -77,7 +81,7 @@ STRINGS = {
     "status.command_no_reply": {"ja": "拒否（返事を返せない）", "en": "Refused (no reply here)"},
     "command.label": {"ja": "コマンド", "en": "Command"},
     "menu.replay": {"ja": "再生", "en": "Replay"},
-    "menu.regen": {"ja": "モデルを変えて再生", "en": "Replay with another model"},
+    "menu.regen": {"ja": "モデルや声を変えて再生", "en": "Replay with another model or voice"},
     "menu.copy": {"ja": "テキストをコピー", "en": "Copy text"},
     "menu.export": {"ja": "MP3に書き出す…", "en": "Export as MP3…"},
     "export.title": {"ja": "MP3に書き出す", "en": "Export as MP3"},
@@ -161,6 +165,29 @@ STRINGS = {
         "ja": "{key} は受け皿なので消せません（表示名は変えられます）",
         "en": "{key} is the catch-all and cannot be deleted (it can be renamed).",
     },
+    # ---- 声のリスト ----
+    "voices.open": {"ja": "声のリスト…", "en": "Voice list…"},
+    "voices.title": {"ja": "声のリスト", "en": "Voice list"},
+    "voices.name": {"ja": "名前", "en": "Name"},
+    "voices.col_id": {"ja": "声の ID (reference_id)", "en": "Voice ID (reference_id)"},
+    "voices.rename": {"ja": "名前を保存", "en": "Save name"},
+    "voices.delete": {"ja": "リストから削除…", "en": "Remove from list…"},
+    "voices.help": {
+        "ja": "画面で使った声と、送り手がメッセージで指定した声が、自動で入ります。"
+              "消した声も、また使われると、名前なしで入り直します。",
+        "en": "Voices used in this app and voices named by senders are added automatically. "
+              "A voice you remove comes back, without its name, the next time it is used.",
+    },
+    "voices.select": {"ja": "一覧から声を選んでください", "en": "Select a voice in the list first"},
+    "voices.in_use": {
+        "ja": "いま「音声」で設定している声なので消せません。先に別の声を適用してください",
+        "en": "This voice is set in the Voice section and cannot be removed. Apply another voice first.",
+    },
+    "voices.confirm": {
+        "ja": "この声をリストから消しますか？\n{voice}\n\n付けた名前も消えます。履歴と、作った音声は残ります。",
+        "en": "Remove this voice from the list?\n{voice}\n\nIts name is lost too. "
+              "The history and the audio already made are kept.",
+    },
     # ---- マウスを載せたときの説明（ツールチップ） ----
     "tip.status": {
         "ja": "いまの動き。「生成中」は Fish Audio で音声を作っているところ、「再生中」は鳴らしているところです。"
@@ -207,10 +234,30 @@ STRINGS = {
               "have an effect, depend on the model.",
     },
     "tip.voice_id": {
-        "ja": "Fish Audio の声の ID（reference_id）。空にすると Fish Audio の既定の声になります。"
-              "書き換えただけでは変わりません。「適用」か Enter で反映されます。",
-        "en": "Fish Audio voice ID (reference_id). Leave it empty for Fish Audio's default voice. "
-              "Typing here changes nothing until you press Apply or Enter.",
+        "ja": "Fish Audio の声。一度使った声が一覧に並び、選ぶとすぐ適用されて、次の生成から使います。"
+              "声の ID（reference_id）を直接書くこともできます（書いたら「適用」か Enter）。"
+              "空にすると Fish Audio の既定の声になります。メッセージで声が指定されていれば、そちらを優先します。",
+        "en": "Fish Audio voice. Voices used before are listed; picking one applies it at once, from the next message on. "
+              "You can also type a voice ID (reference_id), then press Apply or Enter. Leave it empty for Fish Audio's "
+              "default voice. A voice named in a message takes priority over this one.",
+    },
+    "tip.voices.open": {
+        "ja": "一度使った声のリストを開きます。声に名前を付けたり、使わない声を消したりできます。",
+        "en": "Open the list of voices used before, to name them or remove the ones you do not need.",
+    },
+    "tip.voices.name": {
+        "ja": "一覧で選んだ声に付ける名前（例: ナレーター）。40文字まで。空にして保存すると、名前なしに戻ります。",
+        "en": "Name for the selected voice, for example Narrator. Up to 40 characters. Save it empty to clear the name.",
+    },
+    "tip.voices.rename": {
+        "ja": "左の欄の名前を、選んだ声に付けて保存します。声を選ぶプルダウンにも、この名前で出ます。",
+        "en": "Save the name on the left for the selected voice. The voice drop-downs show this name too.",
+    },
+    "tip.voices.delete": {
+        "ja": "選んだ声をリストから消します（消す前に確認します）。履歴と作った音声は残ります。"
+              "いま「音声」で設定している声は消せません。",
+        "en": "Remove the selected voice from the list, after asking you to confirm. The history and the audio already "
+              "made are kept. The voice set in the Voice section cannot be removed.",
     },
     "tip.apply": {
         "ja": "欄に書いたモデルと声を保存し、次の生成から使います。すでに作った音声は変わりません。",
@@ -305,10 +352,17 @@ STRINGS = {
         "ja": "選んだ履歴を鳴らし直すときに使うモデル。この再生だけに使い、上の「音声」の設定は変わりません。",
         "en": "Model for replaying the selected row. Used for that replay only; the Voice settings above are not changed.",
     },
+    "tip.regen_voice": {
+        "ja": "選んだ履歴を鳴らし直すときに使う声。一覧から選ぶか、声の ID を直接書きます。空か「元の声のまま」なら、"
+              "その履歴を作ったときの声を使います。この再生だけに使い、上の「音声」の設定は変わりません。",
+        "en": "Voice for replaying the selected row. Pick one from the list or type a voice ID. Empty or 'Same voice as "
+              "the original' keeps the voice the row was made with. Used for that replay only; the Voice settings "
+              "above are not changed.",
+    },
     "tip.regen_button": {
-        "ja": "選んだ履歴を、左のモデルで鳴らします。同じテキスト・声・モデルの音声が残っていればそれを鳴らし、"
+        "ja": "選んだ履歴を、左のモデルと声で鳴らします。同じテキスト・声・モデルの音声が残っていればそれを鳴らし、"
               "無ければ Fish Audio で新しく作って、履歴に「（再生成）」の行を足します。",
-        "en": "Play the selected row with the model on the left. Cached audio for the same text, voice and model is "
+        "en": "Play the selected row with the model and voice on the left. Cached audio for the same text, voice and model is "
               "reused; otherwise it is generated with Fish Audio and a row marked '(regenerated)' is added.",
     },
     "tip.col.time": {"ja": "メッセージを受け取った時刻。", "en": "When the message was received."},
@@ -329,9 +383,9 @@ STRINGS = {
     },
     "tip.col.model": {
         "ja": "音声を作るのに実際に使ったモデル。「（指定）」は送り手がメッセージで指定したもの、"
-              "「（再生成）」はモデルを変えて作り直したもの、「—」は音声を作っていないものです。",
+              "「（再生成）」はモデルや声を変えて作り直したもの、「—」は音声を作っていないものです。",
         "en": "The model actually used. '(requested)': the sender asked for it in the message. "
-              "'(regenerated)': made by replaying with another model. '—': no audio was generated.",
+              "'(regenerated)': made by replaying with another model or voice. '—': no audio was generated.",
     },
     "tip.col.status": {
         "ja": "結果。「フィルタ除外」「OFF中で破棄」は読み上げなかったもの（あとから再生できます）。"
@@ -344,8 +398,8 @@ STRINGS = {
         "en": "The original text, acting tags included. URLs, emoji and Markdown decoration are removed before speaking.",
     },
     "tip.row": {
-        "ja": "ダブルクリックで再生。右クリックで、再生／モデルを変えて再生／テキストをコピー／MP3に書き出す。",
-        "en": "Double-click to replay. Right-click for Replay, Replay with another model, Copy text and Export as MP3.",
+        "ja": "ダブルクリックで再生。右クリックで、再生／モデルや声を変えて再生／テキストをコピー／MP3に書き出す。",
+        "en": "Double-click to replay. Right-click for Replay, Replay with another model or voice, Copy text and Export as MP3.",
     },
     "tip.detail": {
         "ja": "履歴で選んだ行の原文を、タグも改行もそのまま全文で表示します。",

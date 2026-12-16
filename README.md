@@ -16,7 +16,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 ![The main window: status and switches at the top, the tag filter, voice settings, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
 
-*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume.*
+*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, or the voice drop-downs and the Voice list… button added in 0.9.0.*
 
 - Receives text over HTTP, WebSocket, a watched folder, or JSON files dropped into a shared, synced folder such as Google Drive
 - The same routes accept a few [commands](#commands-speech-onoff-tags-volume-stop-clear-queue): speech on/off, a tag on/off, volume, stop, clear the queue, and `get_status` to ask how the app is set. Nothing else can be changed from outside.
@@ -24,12 +24,13 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 - Volume, stop, clear queue, history with replay
 - Voice and model can be changed in the window, in `settings.json`, or per message
 - Write any text in the app and have it spoken on the spot, with buttons that insert acting tags
-- Replay a past message with a different model, export it as MP3, copy its text
+- Voices you have used are remembered in a list, where you can name them and pick them again
+- Replay a past message with a different model or voice, export it as MP3, copy its text
 - Hover over a control to see what it does
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.8.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.9.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -126,10 +127,19 @@ The key is only ever sent to `api.fish.audio` in the `Authorization` header. It 
 
 ### Choosing a voice and a model
 
-- **Voice**: a Fish Audio voice has an ID (the `reference_id`), the long hexadecimal string in the voice's page address. Paste it into the Voice (reference_id) field and press Apply. If the field is empty, no `reference_id` is sent and Fish Audio uses its default voice.
+- **Voice**: a Fish Audio voice has an ID (the `reference_id`), the long hexadecimal string in the voice's page address. Pick a voice you have used before from the Voice (reference_id) drop-down, or paste a new ID there and press Apply. If the field is empty, no `reference_id` is sent and Fish Audio uses its default voice.
 - **Model**: pick one from the Model drop-down or type any model name. The drop-down lists `drama-3`, `s3-pro`, `s2.1-pro`, `s3-pro-free` and `s2.1-pro-free`. Model names and prices change; check the [Fish Audio documentation](https://docs.fish.audio/) for what your account can use. To change the list, edit `MODEL_PRESETS` in `app.py`.
 
-Both take effect from the next message, without a restart. The app does not check the values: a wrong model name or voice ID makes Fish Audio return an error and that message is marked Failed in the history.
+#### The voice list
+
+Every voice ID you apply or use in the window, and every `voice` named in a message, is added to a list automatically (once each). The voice drop-downs show this list.
+
+- Press **Voice list…** to give a voice a name. The drop-downs then show the name first, for example `Narrator (0a1b2c3d…)`. You can also type just the name into the field. Save an empty name to clear it.
+- **Remove from list…** asks before removing. The voice set in the Voice section cannot be removed. A removed voice comes back, without its name, the next time it is used.
+- The list holds up to 100 voices. When it is full, the oldest voice without a name makes room for a new one; named voices are never dropped automatically.
+- A `voice` in a message still takes priority over the voice set in the app, and only adds to the list: it does not change the setting.
+
+The model and the voice take effect from the next message, without a restart. The app does not check the values: a wrong model name or voice ID makes Fish Audio return an error and that message is marked Failed in the history.
 
 ## Sending text
 
@@ -144,7 +154,7 @@ A message is a JSON object. Only `text` is required.
 | `text` | What to say | (required) |
 | `category` | Tag key, see [Tags](#tags) | `other` |
 | `model` | Model for this message only | The model set in the app |
-| `voice` | Voice `reference_id` for this message only | The voice set in the app |
+| `voice` | Voice `reference_id` for this message only. It is also added to the app's [voice list](#the-voice-list) | The voice set in the app |
 | `ts` | Sender's timestamp, any string | Time of receipt |
 | `id` | Unique id of the message. Used only by the [shared folder](#4-shared-folder-google-drive-and-the-like) route, to speak each file once | The file name |
 
@@ -255,7 +265,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "tag_labels": {"report": "Report", "chat": "Chat", "question": "Question", "alert": "Alert", "other": "Other"},
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
- "version": "0.8.0"}
+ "version": "0.9.0"}
 ```
 
 | Field | Meaning |
@@ -342,11 +352,11 @@ From top to bottom:
 Right-click a row (or select it and use the buttons above the list):
 
 - **Replay** plays the stored audio again without calling Fish Audio. Double-clicking the row does the same. If the row was never spoken (for example "Filtered out"), it is generated now.
-- **Replay with another model** uses the model in the "Replay selected with another model" box. If audio for the same text, voice and model is already cached it is reused; otherwise it is generated and a new row marked "(regenerated)" is added, so you can compare models side by side.
+- **Replay with another model or voice** uses the model and the voice chosen in the "Replay selected with another model or voice" row. The voice starts as "Same voice as the original"; pick one from the [voice list](#the-voice-list) or type an ID to hear the same text in another voice. If audio for the same text, voice and model is already cached it is reused; otherwise it is generated and a new row marked "(regenerated)" is added, so you can compare models and voices side by side. The settings are not changed.
 - **Copy text** puts the original text on the clipboard, acting tags included.
 - **Export as MP3…** converts the cached audio to MP3 and asks where to save it. The suggested file name contains the date, time, tag and model. The item is greyed out when the audio is no longer cached (only the newest 50 are kept); replay the row once to create it again.
 
-In the Model column, "(requested)" marks a model the sender asked for in the message, and "(regenerated)" a row made by replaying with another model.
+In the Model column, "(requested)" marks a model the sender asked for in the message, and "(regenerated)" a row made by replaying with another model or voice.
 
 ### All controls
 
@@ -361,6 +371,7 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Tag filter | A preset drop-down and one checkbox per tag |
 | Edit tags… | Tag editor: Add, Rename, Delete, ↑ ↓ to reorder |
 | Voice: Model, Voice (reference_id), Apply, Reset to defaults | Model and voice used from the next message on |
+| Voice list… | Name the voices used so far, or remove them from the list |
 | Shared folder: Watch, Choose folder…, Check every N s | Read JSON files dropped into a synced folder; which folder; how often to look (1 to 60 seconds). The words after the second checkbox show the state: Off / Choose a folder / Cannot open the folder / Watching |
 | Delete message files older than 1 hour from the folder | Tidy the shared folder. Untick to leave every file in place |
 | Allow commands from the shared folder | Also run [command](#commands-speech-onoff-tags-volume-stop-clear-queue) files dropped into the shared folder. Off by default: with it on, anyone who can write to the folder can unmute this PC |
@@ -369,10 +380,10 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Clear queue | Discard everything that is waiting |
 | Write and speak… | Open the window for writing text and speaking it on the spot |
 | Replay selected | Replay the selected history row (double-click does the same) |
-| Replay selected with another model | Reuses cached audio for the same text, voice and model; otherwise generates it and adds a row marked "(regenerated)" |
+| Replay selected with another model or voice | Reuses cached audio for the same text, voice and model; otherwise generates it and adds a row marked "(regenerated)" |
 | History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Status, Text (the original text) |
 | Box under the history | Full original text of the selected row |
-| Right-click menu | Replay, Replay with another model, Copy text, Export as MP3… |
+| Right-click menu | Replay, Replay with another model or voice, Copy text, Export as MP3… |
 | Server: listening on :8765, connections N | The server is listening on that port, with N WebSocket connections |
 | Copy token | Copy the shared token to the clipboard |
 
@@ -387,7 +398,7 @@ Press **Write and speak…** to open a small window where you can type any text 
 - The text box takes several lines. Choose a tag and a model (pick from the drop-down or type a name), then press **Generate and play**, or Ctrl+Enter.
 - The **Acting tags** buttons insert a bracket tag such as `[cheerfully]` at the cursor. The buttons differ by language (`[明るく]` and so on in Japanese), because the tag is part of the text that is read. The **Wrap** buttons wrap the selected text in a pair such as `<soft>...</soft>`; with nothing selected they insert an empty pair and put the cursor inside. Change the buttons by editing `ACTING_TAGS` in `i18n.py` and `WRAP_TAGS` in `app.py`.
 - Because you pressed the button yourself, the text is spoken even when speech is off or the tag is filtered out.
-- The result is kept in the history and the cache like any other message. Its route is shown as "In app", and you can replay it, replay it with another model or export it as MP3.
+- The result is kept in the history and the cache like any other message. Its route is shown as "In app", and you can replay it, replay it with another model or voice, or export it as MP3.
 - A model different from the one in the settings applies to that one message only. The voice is the one in the settings.
 
 ## Settings
@@ -401,6 +412,7 @@ Press **Write and speak…** to open a small window where you can type any text 
 | `volume` | 0 to 100 |
 | `language` | Language of the window: `"en"` (default) or `"ja"` |
 | `tts_model`, `tts_reference_id` | Default model and voice |
+| `voice_list` | The [voice list](#the-voice-list): `[{"name": "...", "id": "..."}]` |
 | `export_dir` | Folder last used for MP3 export |
 | `ws_enabled`, `ws_host`, `ws_port` | Whether to run the HTTP/WebSocket server, and where it listens |
 | `ws_token` | Shared token. Generated on first start. Set it to `""` and restart to get a new one |
