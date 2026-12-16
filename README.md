@@ -16,7 +16,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 ![The main window: status and switches at the top, the tag filter, voice settings, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
 
-*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, or the Voice column of the history added in 0.9.1.*
+*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, or the Voice and Gen. time columns of the history added in 0.9.1 and 0.10.0.*
 
 - Receives text over HTTP, WebSocket, a watched folder, or JSON files dropped into a shared, synced folder such as Google Drive
 - The same routes accept a few [commands](#commands-speech-onoff-tags-volume-stop-clear-queue): speech on/off, a tag on/off, volume, stop, clear the queue, and `get_status` to ask how the app is set. Nothing else can be changed from outside.
@@ -30,7 +30,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.9.1`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.10.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -265,7 +265,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "tag_labels": {"report": "Report", "chat": "Chat", "question": "Question", "alert": "Alert", "other": "Other"},
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
- "version": "0.9.1"}
+ "version": "0.10.0"}
 ```
 
 | Field | Meaning |
@@ -360,6 +360,17 @@ In the Model column, "(requested)" marks a model the sender asked for in the mes
 
 The Voice column shows the name from the [voice list](#the-voice-list), or the start of the voice ID (`0a1b2c3d…`) if the voice has no name. If two voices have the same name, the start of the ID follows the name. "Default" means no voice was specified, so Fish Audio used its default voice. "—" means no audio was generated, or the row was saved before the app recorded voices.
 
+The Gen. time column shows how long it took from receiving the message until its audio was ready. It includes time spent in the queue, so a message that waited for an earlier one to finish playing (or that was held while speech was off) shows a longer time. To compare models, look at messages that did not have to wait, or at the `tts generated … in N s` lines in `logs/app.log`, which time only the request to Fish Audio.
+
+| Shown | Meaning |
+|---|---|
+| `2.3s` | Audio was generated, 2.3 seconds after the message was received. If the status is Failed and no audio could be made, this is the time until it failed |
+| `2.3s → cache` | Generated in 2.3 seconds; the last replay used the cached audio instead of generating it again |
+| `Cache` | Replayed from cached audio, and the time it originally took was not recorded (rows from before 0.10.0) |
+| `—` | No audio was generated (filtered out, discarded, nothing to read, commands), or the row is from before 0.10.0 |
+
+For the queue folder the time starts when the file was written; for the shared folder, when the app picked the file up, so the sync delay is not included; for replays and text written in the app, when you pressed the button.
+
 ### All controls
 
 Rest the mouse on a control for about half a second and a short explanation appears: what the control does and what side effects it has. The explanations follow the language of the window. They are also on the column headings of the history, and in the tag editor and the writing window.
@@ -383,7 +394,7 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Write and speak… | Open the window for writing text and speaking it on the spot |
 | Replay selected | Replay the selected history row (double-click does the same) |
 | Replay selected with another model or voice | Reuses cached audio for the same text, voice and model; otherwise generates it and adds a row marked "(regenerated)" |
-| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Voice actually used, Status, Text (the original text) |
+| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Voice actually used, Gen. time (from receiving the message to finished audio), Status, Text (the original text) |
 | Box under the history | Full original text of the selected row |
 | Right-click menu | Replay, Replay with another model or voice, Copy text, Export as MP3… |
 | Server: listening on :8765, connections N | The server is listening on that port, with N WebSocket connections |

@@ -6,6 +6,20 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.10.0 (2026-12-17)
+
+The history now shows how long each message took, from receiving it to finished audio.
+
+### Added
+
+- **Gen. time column in the history**, for messages from every route. The time includes any wait in the queue. "→ cache" or "Cache" means the last replay used stored audio instead of generating it again, and "—" means no audio was generated. For a message that failed, it is the time until it failed. See [History and its right-click menu](README.md#history-and-its-right-click-menu).
+- The time is saved in `history.json` (`gen_sec` and `cached`), so it is still there after a restart. Messages already in the history show "—", because their time was not recorded.
+- The `tts generated` line in `logs/app.log` also says how long it was since the message was received.
+
+### Changed
+
+- The main window opens wider to make room for the new column.
+
 ## 0.9.1 (2026-12-16)
 
 The history now shows which voice each message was spoken in.

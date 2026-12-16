@@ -52,12 +52,17 @@ STRINGS = {
     "note.copied": {"ja": "テキストをコピーしました", "en": "Text copied"},
     "copy_token": {"ja": "トークンをコピー", "en": "Copy token"},
     # ---- 履歴 ----
+    # 履歴の「所要時間」の列。生成した / 生成したあと、残っていた音声で鳴らし直した / 生成の記録は無い
+    "gen_time.sec": {"ja": "{sec}秒", "en": "{sec}s"},
+    "gen_time.then_cache": {"ja": "{sec}秒 → キャッシュ", "en": "{sec}s → cache"},
+    "gen_time.cache": {"ja": "キャッシュ", "en": "Cache"},
     "col.time": {"ja": "時刻", "en": "Time"},
     "col.category": {"ja": "カテゴリ", "en": "Tag"},
     "col.source": {"ja": "経路", "en": "Route"},
     "col.ip": {"ja": "送信元IP", "en": "Sender IP"},
     "col.model": {"ja": "モデル", "en": "Model"},
     "col.voice": {"ja": "声", "en": "Voice"},
+    "col.gen_time": {"ja": "所要時間", "en": "Gen. time"},
     "col.status": {"ja": "状態", "en": "Status"},
     "col.text": {"ja": "テキスト", "en": "Text"},
     "source.ws": {"ja": "WebSocket", "en": "WebSocket"},
@@ -396,6 +401,15 @@ STRINGS = {
         "en": "The voice actually used: the name given in 'Voice list…', or the start of the ID if it has no name. "
               "'Default': made without naming a voice (Fish Audio's default voice). "
               "'—': no audio was generated, or the voice was not recorded.",
+    },
+    "tip.col.gen_time": {
+        "ja": "メッセージを受け取ってから、音声ができるまでの時間。前の発話の再生を待った時間も入ります。"
+              "失敗したものは、失敗するまでの時間です。「キャッシュ」は、最後の再生では新しく作らず、残っていた音声を"
+              "鳴らしたもの（前の数字は、その音声を作ったときの時間）。「—」は音声を作っていないか、時間の記録が無いものです。",
+        "en": "Time from receiving the message until its audio was ready, including any wait for earlier messages to finish. "
+              "For a failed message, the time until it failed. 'cache': the last replay used the stored audio instead of "
+              "generating it again (the number before it is the time from when the audio was made). "
+              "'—': no audio was generated, or the time was not recorded.",
     },
     "tip.col.status": {
         "ja": "結果。「フィルタ除外」「OFF中で破棄」は読み上げなかったもの（あとから再生できます）。"

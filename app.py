@@ -187,7 +187,7 @@ class App:
         self.composer = None
         self._vol_job = None
         root.title(eng.APP_TITLE)
-        root.geometry("1110x810")
+        root.geometry("1230x810")
         root.minsize(520, 400)
         self.build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -354,10 +354,11 @@ class App:
 
         hist = ttk.Frame(root, padding=(8, 0, 8, 8))
         hist.pack(fill="both", expand=True)
-        cols = ("time", "category", "source", "ip", "model", "voice", "status", "text")
+        cols = ("time", "category", "source", "ip", "model", "voice", "gen_time", "status", "text")
         self.tree = ttk.Treeview(hist, columns=cols, show="headings", selectmode="browse")
         for col, width in (("time", 130), ("category", 90), ("source", 84), ("ip", 100),
-                           ("model", 150), ("voice", 110), ("status", 134), ("text", 300)):
+                           ("model", 150), ("voice", 110), ("gen_time", 120), ("status", 134),
+                           ("text", 300)):
             self.tree.heading(col, text=t("col." + col))
             self.tree.column(col, width=width, stretch=(col == "text"))
         sb = ttk.Scrollbar(hist, command=self.tree.yview)
@@ -772,6 +773,15 @@ class App:
         return labels.get(voice) or short_voice(str(voice))  # リストから消した声は短い ID
 
     @staticmethod
+    def gen_time_label(h):
+        """受け取ってから音声ができるまでの時間。残っていた音声を鳴らしたものは、それも分かるように出す。"""
+        sec = h.get("gen_sec")
+        if sec is None:
+            # 生成していないもの（除外・破棄・コマンド）と、時間を記録する前の履歴は「—」
+            return t("gen_time.cache") if h.get("cached") else t("dash")
+        return t("gen_time.then_cache" if h.get("cached") else "gen_time.sec", sec=f"{sec:.1f}")
+
+    @staticmethod
     def source_label(h):
         key = "source." + str(h.get("source"))
         # source が無いのは、この列ができる前の履歴。経路は分からない
@@ -801,6 +811,7 @@ class App:
                     h.get("ip") or t("dash" if h.get("source") in ("app", "shared") else "unknown_ip"),
                     self.model_label(h),
                     self.voice_label(h, voices),
+                    self.gen_time_label(h),
                     self.status_label(h),
                     # 原文をそのまま全文（<whisper> などのタグも）。1行の欄なので改行だけ空白にする
                     h["text"].replace("\r", "").replace("\n", " "),

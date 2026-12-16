@@ -28,7 +28,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.9.1"
+VERSION = "0.10.0"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -423,7 +423,7 @@ class Engine:
             h["status"] = LEGACY_STATUSES.get(h.get("status"), h.get("status"))
         self.state = "idle"
         self.pending = 0
-        self._replays = queue.Queue()
+        self._replays = queue.Queue()  # (頼まれた時刻, 履歴の id, None か (モデル, 声))
         self._stop_play = threading.Event()
         self._quit = threading.Event()
         self._thread = None
@@ -713,7 +713,7 @@ class Engine:
         log(self.base, f"command refused via {source} from {clean_ip(ip) or 'unknown'}: {describe(cmd)} ({why})")
 
     def replay(self, entry_id):
-        self._replays.put(entry_id)
+        self._replays.put((time.time(), entry_id, None))
 
     def compose(self, text, category=None, model=None):
         """アプリの画面で書いた文章を生成して再生する。履歴の id を返す。だめなら ValueError。
@@ -729,7 +729,7 @@ class Engine:
             text.strip(), category, "waiting", "app", req_model=optional_name(model)
         )
         log(self.base, f"composed [{category}] {entry['text'][:40]!r}")
-        self._replays.put(entry["id"])
+        self._replays.put((time.time(), entry["id"], None))
         return entry["id"]
 
     def replay_with_model(self, entry_id, model, voice=None):
@@ -738,7 +738,7 @@ class Engine:
         同じテキスト・声・モデルの音声が残っていればそれを鳴らす（履歴は増えない）。
         無ければ新しく生成し、「再生成」として履歴に1件足す。
         """
-        self._replays.put((entry_id, model, voice))
+        self._replays.put((time.time(), entry_id, (model, voice)))
 
     def audio_path(self, entry_id):
         """履歴の1件の音声キャッシュ（opus）の場所。残っていなければ None。"""
@@ -798,6 +798,8 @@ class Engine:
         out["source_ip"] = clean_ip(ip)
         if msg_id:
             out["msg_id"] = msg_id  # 送り手が付けた id（done\\ に残るので、後から追える）
+        if mtime is not None:  # 更新時刻が受け取った時刻ではなくなるので、所要時間のために別に残す
+            out["received_at"] = time.time()
         name = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}.json"
         part = os.path.join(self.queue_dir, name + ".part")
         with open(part, "w", encoding="utf-8") as f:
@@ -842,6 +844,10 @@ class Engine:
             # 音声を生成するときに入る。生成していなければ None
             "model": None,
             "reference_id": None,
+            # 受け取ってから音声ができる（または生成に失敗する）までの秒数。生成していなければ None
+            "gen_sec": None,
+            # 最後に鳴らしたとき、生成せずに残っていた音声を使ったか
+            "cached": False,
             # 送り手がメッセージで指定してきたモデルと声（無ければ None で、設定の値を使う）
             "req_model": req_model,
             "req_voice": req_voice,
@@ -884,27 +890,28 @@ class Engine:
     def _step(self):
         """1件処理したら True。やることが無ければ False。"""
         try:
-            entry_id = self._replays.get_nowait()
+            asked, entry_id, regen = self._replays.get_nowait()
         except queue.Empty:
             pass
         else:
-            if isinstance(entry_id, tuple):
-                self._regenerate(*entry_id)
+            if regen:
+                self._regenerate(asked, entry_id, *regen)
                 return True
             entry = next((h for h in self.history if h["id"] == entry_id), None)
             if entry and entry.get("kind") != "command":  # コマンドの行は読み上げない
                 if entry["status"] != "waiting":  # waiting は画面で書いたばかりの文章（compose）
                     log(self.base, f"replay [{entry['category']}] {entry['text'][:40]!r}")
-                self._speak(entry)
+                self._speak(entry, asked)
             return True
 
         for path in self._pending_files():
             name = os.path.basename(path)
             try:
-                age = time.time() - os.path.getmtime(path)
+                mtime = os.path.getmtime(path)
             except OSError:
                 continue
-            if age > EXPIRE_SEC:
+            now = time.time()
+            if now - mtime > EXPIRE_SEC:
                 self._discard(path)
                 log(self.base, f"expired (>{EXPIRE_SEC // 60}min), discarded: {name}")
                 continue
@@ -933,6 +940,11 @@ class Engine:
                     source = "folder"
                 ip = clean_ip(msg.get("source_ip"))
                 via = f"via {source} from {ip or 'unknown'}"
+                # 受け取った時刻。ふつうはファイルが置かれた時刻で、共有フォルダから拾ったものは
+                # received_at（enqueue が書く）。ここは誰でも書ける場所なので、ありえない値は使わない
+                received = msg.get("received_at")
+                if not isinstance(received, (int, float)) or not mtime <= received <= now:
+                    received = mtime
                 req = {
                     "req_model": optional_name(msg.get("model")),
                     "req_voice": optional_name(msg.get("voice")),
@@ -952,11 +964,11 @@ class Engine:
                 log(self.base, f"filtered out [{category}] {via} {text[:40]!r}")
                 continue
             log(self.base, f"accepted [{category}] {via} {text[:40]!r}")
-            self._speak(self._add_history(text, category, "waiting", source, ip, **req))
+            self._speak(self._add_history(text, category, "waiting", source, ip, **req), received)
             return True
         return False
 
-    def _regenerate(self, entry_id, model, voice=None):
+    def _regenerate(self, asked, entry_id, model, voice=None):
         src = next((h for h in self.history if h["id"] == entry_id), None)
         model = optional_name(model)
         if not src or not model or src.get("kind") == "command":
@@ -977,7 +989,7 @@ class Engine:
                     and os.path.exists(os.path.join(self.cache_dir, h["audio"]))):
                 log(self.base, f"replay with model {model}, voice {voice or 'default'}:"
                                f" cache hit {src['text'][:40]!r}")
-                self._speak(h)
+                self._speak(h, asked)
                 return
         log(self.base, f"replay with model {model}, voice {voice or 'default'}:"
                        f" regenerating {src['text'][:40]!r}")
@@ -986,14 +998,20 @@ class Engine:
             req_model=model, req_voice=voice,
         )
         entry["regen_of"] = src["id"]  # 履歴で元の発話と区別するための印
-        self._speak(entry)
+        self._speak(entry, asked)
 
-    def _speak(self, entry):
+    def _speak(self, entry, received):
+        """履歴の1件を鳴らす。音声が残っていなければ作る。
+
+        received は、届いた（画面から頼まれた）時刻。所要時間はここから数えるので、キューで待った
+        時間も入る。残っていた音声を鳴らしたときは、その音声を作ったときの所要時間を残す。
+        """
         self._stop_play.clear()
         audio = entry.get("audio")
         path = os.path.join(self.cache_dir, audio) if audio else None
         try:
             if not path or not os.path.exists(path):
+                entry["gen_sec"], entry["cached"] = None, False
                 self._set_state("generating")
                 self._set_status(entry, "generating")
                 spoken = clean_for_speech(entry["text"])
@@ -1012,14 +1030,20 @@ class Engine:
                 # 失敗しても、どのモデルと声で試したかは残す
                 entry["model"] = model
                 entry["reference_id"] = voice
-                self.tts(spoken, path, model, voice)  # voice が空なら Fish 側の既定の声
+                try:
+                    self.tts(spoken, path, model, voice)  # voice が空なら Fish 側の既定の声
+                finally:  # 失敗したときも、失敗するまでの時間を残す。時計が戻されても負にはしない
+                    entry["gen_sec"] = round(max(0.0, time.time() - received), 2)
                 entry["audio"] = audio
                 log(
                     self.base,
                     f"tts generated {os.path.getsize(path)} bytes in {time.time() - t0:.1f}s"
                     f" (model {model}{' [requested]' if entry.get('req_model') else ''},"
-                    f" voice {voice or 'default'}{' [requested]' if entry.get('req_voice') else ''})",
+                    f" voice {voice or 'default'}{' [requested]' if entry.get('req_voice') else ''});"
+                    f" {entry['gen_sec']:.1f}s since received",
                 )
+            else:
+                entry["cached"] = True
             if self._stop_play.is_set():
                 self._set_status(entry, "stopped")
                 log(self.base, "stopped before playback")
