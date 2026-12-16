@@ -44,6 +44,7 @@ STRINGS = {
     "regen.label": {"ja": "選んだ履歴を、モデルや声を変えて再生:",
                     "en": "Replay selected with another model or voice:"},
     "regen.button": {"ja": "この設定で再生", "en": "Play with these settings"},
+    "voice.default": {"ja": "既定", "en": "Default"},  # 履歴の「声」の列
     "regen.voice": {"ja": "声", "en": "Voice"},
     "regen.same_voice": {"ja": "元の声のまま", "en": "Same voice as the original"},
     "note.select_row": {"ja": "履歴の行を選んでください", "en": "Select a history row first"},
@@ -56,6 +57,7 @@ STRINGS = {
     "col.source": {"ja": "経路", "en": "Route"},
     "col.ip": {"ja": "送信元IP", "en": "Sender IP"},
     "col.model": {"ja": "モデル", "en": "Model"},
+    "col.voice": {"ja": "声", "en": "Voice"},
     "col.status": {"ja": "状態", "en": "Status"},
     "col.text": {"ja": "テキスト", "en": "Text"},
     "source.ws": {"ja": "WebSocket", "en": "WebSocket"},
@@ -386,6 +388,14 @@ STRINGS = {
               "「（再生成）」はモデルや声を変えて作り直したもの、「—」は音声を作っていないものです。",
         "en": "The model actually used. '(requested)': the sender asked for it in the message. "
               "'(regenerated)': made by replaying with another model or voice. '—': no audio was generated.",
+    },
+    "tip.col.voice": {
+        "ja": "音声を作るのに実際に使った声。「声のリスト…」で付けた名前を出し、名前の無い声は ID の先頭を出します。"
+              "「既定」は声を指定せずに作ったもの（Fish Audio の既定の声）、「—」は音声を作っていないか、"
+              "声の記録が無いものです。",
+        "en": "The voice actually used: the name given in 'Voice list…', or the start of the ID if it has no name. "
+              "'Default': made without naming a voice (Fish Audio's default voice). "
+              "'—': no audio was generated, or the voice was not recorded.",
     },
     "tip.col.status": {
         "ja": "結果。「フィルタ除外」「OFF中で破棄」は読み上げなかったもの（あとから再生できます）。"

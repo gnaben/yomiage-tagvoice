@@ -16,7 +16,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 ![The main window: status and switches at the top, the tag filter, voice settings, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
 
-*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, or the voice drop-downs and the Voice list… button added in 0.9.0.*
+*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, or the Voice column of the history added in 0.9.1.*
 
 - Receives text over HTTP, WebSocket, a watched folder, or JSON files dropped into a shared, synced folder such as Google Drive
 - The same routes accept a few [commands](#commands-speech-onoff-tags-volume-stop-clear-queue): speech on/off, a tag on/off, volume, stop, clear the queue, and `get_status` to ask how the app is set. Nothing else can be changed from outside.
@@ -30,7 +30,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.9.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.9.1`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -134,7 +134,7 @@ The key is only ever sent to `api.fish.audio` in the `Authorization` header. It 
 
 Every voice ID you apply or use in the window, and every `voice` named in a message, is added to a list automatically (once each). The voice drop-downs show this list.
 
-- Press **Voice list…** to give a voice a name. The drop-downs then show the name first, for example `Narrator (0a1b2c3d…)`. You can also type just the name into the field. Save an empty name to clear it.
+- Press **Voice list…** to give a voice a name. The drop-downs then show the name first, for example `Narrator (0a1b2c3d…)`. You can also type just the name into the field. The Voice column of the history shows the name too, and follows at once when you change it. Save an empty name to clear it.
 - **Remove from list…** asks before removing. The voice set in the Voice section cannot be removed. A removed voice comes back, without its name, the next time it is used.
 - The list holds up to 100 voices. When it is full, the oldest voice without a name makes room for a new one; named voices are never dropped automatically.
 - A `voice` in a message still takes priority over the voice set in the app, and only adds to the list: it does not change the setting.
@@ -265,7 +265,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "tag_labels": {"report": "Report", "chat": "Chat", "question": "Question", "alert": "Alert", "other": "Other"},
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
- "version": "0.9.0"}
+ "version": "0.9.1"}
 ```
 
 | Field | Meaning |
@@ -341,7 +341,7 @@ From top to bottom:
 2. **Tag filter.** One checkbox per tag; an unticked tag is not spoken. The drop-down on the left holds ready-made combinations ("All", "Report only", "All but Chat", "None (mute all)", ...) built from your current tags, and shows "Custom" when the checkboxes match none of them.
 3. **Voice.** The model and the voice used for messages that do not name their own. A change applies from the next message; audio already generated is not redone.
 4. **Volume and buttons.** The slider also changes audio that is playing right now. **Stop** ends the current message only; **Clear queue** discards everything that is waiting.
-5. **History.** The newest message is at the top. Each row shows when it arrived, its tag, how it arrived, who sent it, the model that was actually used and what became of it. Messages that were not spoken (filtered out, discarded while speech was off, failed) are listed too, so nothing disappears silently.
+5. **History.** The newest message is at the top. Each row shows when it arrived, its tag, how it arrived, who sent it, the model and the voice that were actually used and what became of it. Messages that were not spoken (filtered out, discarded while speech was off, failed) are listed too, so nothing disappears silently.
 6. **Text box.** The full original text of the selected row, with acting tags and line breaks as they were sent.
 7. **Server line.** The port the server listens on and the number of open WebSocket connections, or the reason if it could not start.
 
@@ -357,6 +357,8 @@ Right-click a row (or select it and use the buttons above the list):
 - **Export as MP3…** converts the cached audio to MP3 and asks where to save it. The suggested file name contains the date, time, tag and model. The item is greyed out when the audio is no longer cached (only the newest 50 are kept); replay the row once to create it again.
 
 In the Model column, "(requested)" marks a model the sender asked for in the message, and "(regenerated)" a row made by replaying with another model or voice.
+
+The Voice column shows the name from the [voice list](#the-voice-list), or the start of the voice ID (`0a1b2c3d…`) if the voice has no name. If two voices have the same name, the start of the ID follows the name. "Default" means no voice was specified, so Fish Audio used its default voice. "—" means no audio was generated, or the row was saved before the app recorded voices.
 
 ### All controls
 
@@ -381,7 +383,7 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Write and speak… | Open the window for writing text and speaking it on the spot |
 | Replay selected | Replay the selected history row (double-click does the same) |
 | Replay selected with another model or voice | Reuses cached audio for the same text, voice and model; otherwise generates it and adds a row marked "(regenerated)" |
-| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Status, Text (the original text) |
+| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Voice actually used, Status, Text (the original text) |
 | Box under the history | Full original text of the selected row |
 | Right-click menu | Replay, Replay with another model or voice, Copy text, Export as MP3… |
 | Server: listening on :8765, connections N | The server is listening on that port, with N WebSocket connections |

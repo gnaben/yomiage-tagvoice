@@ -44,6 +44,26 @@ def model_labels():
     ]
 
 
+def short_voice(voice):
+    """声の ID の短い表示。長いものは先頭だけ（例: 0123abcd…）。"""
+    return f"{voice[:8]}…" if len(voice) > 12 else voice
+
+
+def voice_column_labels(voices):
+    """声のリストから、履歴の「声」の列に出す {ID: 表示} を作る。
+
+    幅を取らないように、名前があれば名前だけ、無ければ短い ID。同じ名前の声が2つ以上あるときは、
+    見分けがつくように、その声だけ名前の後ろに短い ID を付ける。
+    """
+    names = [v["name"] for v in voices]
+    return {
+        v["id"]: short_voice(v["id"]) if not v["name"]
+        else v["name"] if names.count(v["name"]) == 1
+        else f"{v['name']} ({short_voice(v['id'])})"
+        for v in voices
+    }
+
+
 def voice_labels(voices):
     """声のリスト [{"name", "id"}] から、プルダウンに出す [(表示, ID)] を作る。
 
@@ -54,7 +74,7 @@ def voice_labels(voices):
         voice, name = v["id"], v["name"]
         label = voice
         if name:
-            label = f"{name} ({voice[:8]}…)" if len(voice) > 12 else f"{name} ({voice})"
+            label = f"{name} ({short_voice(voice)})"
             if label in out:
                 label = f"{name} ({voice})"
         out[label] = voice
@@ -167,7 +187,7 @@ class App:
         self.composer = None
         self._vol_job = None
         root.title(eng.APP_TITLE)
-        root.geometry("1040x810")
+        root.geometry("1110x810")
         root.minsize(520, 400)
         self.build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -334,10 +354,10 @@ class App:
 
         hist = ttk.Frame(root, padding=(8, 0, 8, 8))
         hist.pack(fill="both", expand=True)
-        cols = ("time", "category", "source", "ip", "model", "status", "text")
+        cols = ("time", "category", "source", "ip", "model", "voice", "status", "text")
         self.tree = ttk.Treeview(hist, columns=cols, show="headings", selectmode="browse")
-        for col, width in (("time", 130), ("category", 100), ("source", 100), ("ip", 110),
-                           ("model", 150), ("status", 140), ("text", 300)):
+        for col, width in (("time", 130), ("category", 90), ("source", 84), ("ip", 100),
+                           ("model", 150), ("voice", 110), ("status", 134), ("text", 300)):
             self.tree.heading(col, text=t("col." + col))
             self.tree.column(col, width=width, stretch=(col == "text"))
         sb = ttk.Scrollbar(hist, command=self.tree.yview)
@@ -576,9 +596,10 @@ class App:
         self.on_voice_apply()
 
     def reload_voices(self):
-        """声のリストが変わったとき（新しい声が届いた・名前を付けた・消した）、プルダウンに反映する。"""
+        """声のリストが変わったとき（新しい声が届いた・名前を付けた・消した）、プルダウンと履歴に反映する。"""
         self.voice_field.reload()
         self.regen_voice.reload()
+        self.refresh_voice_column()
         if self.window_open(self.voice_editor):
             self.voice_editor.reload()
 
@@ -741,6 +762,16 @@ class App:
         return h["model"]
 
     @staticmethod
+    def voice_label(h, labels):
+        """実際に使った声。labels は voice_column_labels() の結果。"""
+        voice = h.get("reference_id")
+        if voice is None:
+            return t("dash")  # 生成していないもの（除外・破棄・コマンド）と、声を記録する前の履歴
+        if not voice:
+            return t("voice.default")  # 声を指定せずに作ったもの（Fish 側の既定の声）
+        return labels.get(voice) or short_voice(str(voice))  # リストから消した声は短い ID
+
+    @staticmethod
     def source_label(h):
         key = "source." + str(h.get("source"))
         # source が無いのは、この列ができる前の履歴。経路は分からない
@@ -756,6 +787,7 @@ class App:
         self.tree.delete(*self.tree.get_children())
         with self.engine.lock:
             items = list(self.engine.history)
+        voices = voice_column_labels(self.engine.voice_list())
         for h in reversed(items):  # 新しいものを上に
             self.tree.insert(
                 "", "end", iid=h["id"],
@@ -768,6 +800,7 @@ class App:
                     # アプリの画面で書いた文章と、共有フォルダのファイルには送信元が無い
                     h.get("ip") or t("dash" if h.get("source") in ("app", "shared") else "unknown_ip"),
                     self.model_label(h),
+                    self.voice_label(h, voices),
                     self.status_label(h),
                     # 原文をそのまま全文（<whisper> などのタグも）。1行の欄なので改行だけ空白にする
                     h["text"].replace("\r", "").replace("\n", " "),
@@ -775,6 +808,15 @@ class App:
             )
         if sel and self.tree.exists(sel[0]):
             self.tree.selection_set(sel[0])
+
+    def refresh_voice_column(self):
+        """声の名前が変わったとき、「声」の列だけを書き直す（選んだ行とスクロールの位置は保つ）。"""
+        with self.engine.lock:
+            items = list(self.engine.history)
+        voices = voice_column_labels(self.engine.voice_list())
+        for h in items:
+            if self.tree.exists(h["id"]):  # まだ一覧に出していない行は、refresh_history() で出る
+                self.tree.set(h["id"], "voice", self.voice_label(h, voices))
 
     # ---- エンジンからの通知 ----
     def poll(self):

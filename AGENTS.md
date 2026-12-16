@@ -53,7 +53,7 @@ A JSON object encoded as UTF-8. Unknown fields are ignored.
 | `text` | string | yes | What to say. Must contain at least one non-space character | The request is rejected with 400 |
 | `category` | string | no | Tag key: lower-case letters, digits, `-` and `_`, 1 to 32 characters, starting with a letter or digit. Default tags: `report`, `chat`, `question`, `alert`, `other` | `other`. A key that is not registered in the app is also filed under `other` |
 | `model` | string | no | Fish Audio model for this message only, up to 100 characters, e.g. `drama-3`, `s3-pro`, `s3-pro-free` | The model set in the app |
-| `voice` | string | no | Fish Audio voice `reference_id` for this message only, up to 100 characters. The app also remembers it in the person's voice list | The voice set in the app |
+| `voice` | string | no | Fish Audio voice `reference_id` for this message only, up to 100 characters. The app also remembers it in the person's voice list, and the history shows which voice each message was spoken in | The voice set in the app |
 | `ts` | string | no | The sender's own timestamp. Stored, not interpreted | The time of receipt |
 
 The whole request body may be at most 64 KB. Keep `text` to a few sentences: it is read aloud.

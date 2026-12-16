@@ -179,6 +179,16 @@ class VoiceListTest(VoiceCase):
         self.assertNotIn("ないしょ", reply)
 
 
+class VoiceColumnLabelsTest(unittest.TestCase):
+    def test_name_only_or_short_id_and_same_names_stay_apart(self):
+        other = LONG_A[::-1]
+        self.assertEqual(
+            appmod.voice_column_labels([
+                {"name": "ラム", "id": LONG_A}, {"name": "", "id": LONG_B}, {"name": "", "id": "v1"},
+                {"name": "双子", "id": other}, {"name": "双子", "id": "v2"}]),
+            {LONG_A: "ラム", LONG_B: "b2b2b2b2…", "v1": "v1", other: "双子 (1a1a1a1a…)", "v2": "双子 (v2)"})
+
+
 class RegenerateWithVoiceTest(VoiceCase):
     def first(self, **msg):
         self.engine.enqueue(dict({"text": "こんにちは", "model": "m1", "voice": "v1"}, **msg))
@@ -353,6 +363,72 @@ class VoiceGuiTest(VoiceCase):
         self.assertEqual(app.regen_voice.var.get(), "ナレーター (b2b2b2b2…)")
         self.assertEqual(app.regen_voice.voice_id(), LONG_B)
         self.assertEqual(len([tip for tip in editor.tips if tip.current_text()]), 3)
+
+    def add_row(self, **fields):
+        """履歴に1行足す。値が ... の項目は、記録の無い古い履歴のように、項目ごと消す。"""
+        entry = self.engine._add_history("本文", "chat", "played", "ws")
+        for key, value in fields.items():
+            if value is ...:
+                del entry[key]
+            else:
+                entry[key] = value
+        return entry["id"]
+
+    def voice_cell(self, row):
+        return self.app.tree.set(row, "voice")
+
+    def test_history_shows_the_voice_of_each_row_in_both_languages(self):
+        named = self.add_row(reference_id=LONG_A, model="m1")
+        unnamed = self.add_row(reference_id=LONG_B)
+        unlisted = self.add_row(reference_id="c3" * 16)
+        default = self.add_row(reference_id="")
+        not_made = self.add_row(reference_id=None, req_voice=LONG_A)
+        old = self.add_row(reference_id=..., req_voice=..., model=...)
+        command = self.engine._add_history("stop", "", "command_done", "ws", kind="command")["id"]
+        for lang, word in (("ja", "既定"), ("en", "Default")):
+            self.engine.update_settings(language=lang)
+            self.app.rebuild()
+            self.assertEqual(
+                [self.voice_cell(r) for r in (named, unnamed, unlisted, default, not_made, old, command)],
+                ["ラム", "b2b2b2b2…", "c3c3c3c3…", word, "—", "—", "—"])
+            self.assertEqual(self.app.tree.heading("voice", "text"), i18n.STRINGS["col.voice"][lang])
+        # 隣の列の値がずれていない
+        self.assertEqual(self.app.tree.set(named, "model"), "m1")
+        self.assertEqual(self.app.tree.set(named, "status"), i18n.t("status.played"))
+        self.assertEqual(self.app.tree.set(named, "text"), "本文")
+
+    def test_history_follows_renames_and_removals_without_losing_the_place(self):
+        rows = [self.add_row(reference_id=LONG_B) for _ in range(60)]
+        self.poll()
+        tree = self.app.tree
+        tree.selection_set(rows[30])
+        tree.yview_moveto(0.5)
+        self.root.update()
+        place = tree.yview()
+        saved = json.dumps(self.engine.history)
+        for change, shown in ((lambda: self.engine.rename_voice(LONG_B, "ナレーター"), "ナレーター"),
+                              (lambda: self.engine.rename_voice(LONG_B, "007"), "007"),
+                              (lambda: self.engine.remove_voice(LONG_B), "b2b2b2b2…")):
+            change()
+            self.poll()
+            self.assertEqual({str(self.voice_cell(r)) for r in rows}, {shown})
+            self.assertEqual(tree.selection(), (rows[30],))
+            self.assertEqual(tree.yview(), place)
+        self.assertEqual(json.dumps(self.engine.history), saved)  # 変わるのは表示だけ
+
+    def test_history_shows_the_voice_after_a_replay_in_another_voice(self):
+        self.engine.enqueue({"text": "a", "voice": LONG_A})
+        self.drain()
+        self.engine.replay_with_model(self.engine.history[0]["id"], "m2", LONG_B)
+        self.drain()
+        self.poll()
+        self.assertEqual([self.voice_cell(r) for r in self.app.tree.get_children()], ["b2b2b2b2…", "ラム"])
+
+    def test_text_column_keeps_its_room(self):
+        self.root.update()
+        tree = self.app.tree
+        others = sum(tree.column(c, "width") for c in tree["columns"] if c != "text")
+        self.assertGreaterEqual(tree.winfo_width() - others, 250)  # 窓の中に実際に見えている幅
 
     def test_editor_asks_before_removing_and_keeps_the_voice_in_use(self):
         self.app.open_voice_editor()

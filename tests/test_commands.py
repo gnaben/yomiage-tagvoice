@@ -685,7 +685,7 @@ class GuiCommandTest(unittest.TestCase):
         self.engine.refuse_command({"command": "stop"}, "shared")
         self.app.refresh_history()
         rows = [self.app.tree.item(i, "values") for i in self.app.tree.get_children()]
-        self.assertEqual([(r[1], r[2], r[3], r[5], r[6]) for r in rows], [
+        self.assertEqual([(r[1], r[2], r[3], r[6], r[7]) for r in rows], [
             (i18n.t("command.label"), i18n.t("source.shared"), i18n.t("dash"),
              i18n.t("status.command_refused"), "stop"),
             (i18n.t("command.label"), i18n.t("source.ws"), "192.0.2.7",

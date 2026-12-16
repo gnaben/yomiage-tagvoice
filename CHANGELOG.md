@@ -6,6 +6,19 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.9.1 (2026-12-16)
+
+The history now shows which voice each message was spoken in.
+
+### Added
+
+- **Voice column in the history.** It shows the name you gave the voice in **Voice list…**, or the start of the voice ID if it has no name. "Default" means Fish Audio's default voice, and "—" means no audio was generated or no voice was recorded. Messages already in the history show their voice too.
+- Naming, renaming or removing a voice changes the column at once, without a restart.
+
+### Changed
+
+- The main window opens a little wider, and the Tag, Route, Sender IP and Status columns are slightly narrower, so that the Text column keeps its room.
+
 ## 0.9.0 (2026-12-16)
 
 The app now remembers the voices you use, and can replay a past message in another voice.

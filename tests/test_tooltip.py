@@ -27,7 +27,7 @@ class TipStringsTest(unittest.TestCase):
         with open(os.path.join(ROOT, "app.py"), encoding="utf-8") as f:
             source = f.read()
         used = set(re.findall(r'"(tip\.[a-z_.]+)"', source))
-        used |= {"tip.col." + c for c in ("time", "category", "source", "ip", "model", "status", "text")}
+        used |= {"tip.col." + c for c in ("time", "category", "source", "ip", "model", "voice", "status", "text")}
         used.discard("tip.col.")
         defined = {k for k in i18n.STRINGS if k.startswith("tip.")}
         self.assertEqual(used - defined, set())
