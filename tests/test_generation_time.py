@@ -19,6 +19,45 @@ import i18n  # noqa: E402
 import shared_folder as sf  # noqa: E402
 
 
+class TwoDecimalsTest(unittest.TestCase):
+    """時間の表示は、画面でもログでも小数2桁にそろえる。"""
+
+    def test_log_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def tts(text, out_path, model, voice):
+                with open(out_path, "wb") as f:
+                    f.write(b"fake")
+
+            stops = []
+
+            def player(path, get_volume, stop_event):
+                return "stopped" if stops else "played"
+
+            engine = eng.Engine(base=tmp, tts=tts, player=player)
+            engine.enqueue({"text": "一つ目"})
+            while engine._step():
+                pass
+            stops.append(True)
+            engine.enqueue({"text": "二つ目"})
+            while engine._step():
+                pass
+            with open(os.path.join(tmp, "logs", "app.log"), encoding="utf-8") as f:
+                text = f.read()
+        self.assertRegex(text, r"tts generated 4 bytes in \d+\.\d{2}s \(.*\); \d+\.\d{2}s since received\n")
+        self.assertRegex(text, r"playback finished: \d+\.\d{2}s at volume")
+        self.assertRegex(text, r"playback stopped by user after \d+\.\d{2}s\n")
+        self.assertNotRegex(text, r"\d\.\d(\d{2,})?s\b")  # 1桁や3桁以上は無い
+
+    def test_column(self):
+        for sec, shown in ((0.32, "0.32"), (0.3, "0.30"), (12, "12.00"), (1.005, "1.00"), (0.317, "0.32")):
+            for lang in i18n.LANGUAGES:
+                i18n.set_language(lang)
+                self.assertEqual(appmod.App.gen_time_label({"gen_sec": sec}), i18n.t("gen_time.sec", sec=shown))
+                self.assertEqual(appmod.App.gen_time_label({"gen_sec": sec, "cached": True}),
+                                 i18n.t("gen_time.then_cache", sec=shown))
+        i18n.set_language(eng.DEFAULT_LANGUAGE)
+
+
 class TimeCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -248,8 +287,8 @@ class ColumnTest(TimeCase):
         self.engine.history[-1].pop("gen_sec", None)  # この列ができる前の行
         self.engine.history[-1].pop("cached", None)
         for lang, shown in (
-            ("ja", ["2.3秒", "125.0秒", "2.3秒 → キャッシュ", "キャッシュ", "—", "—", "1.0秒", "—", "—", "—", "—"]),
-            ("en", ["2.3s", "125.0s", "2.3s → cache", "Cache", "—", "—", "1.0s", "—", "—", "—", "—"]),
+            ("ja", ["2.34秒", "125.00秒", "2.34秒 → キャッシュ", "キャッシュ", "—", "—", "1.00秒", "—", "—", "—", "—"]),
+            ("en", ["2.34s", "125.00s", "2.34s → cache", "Cache", "—", "—", "1.00s", "—", "—", "—", "—"]),
         ):
             self.engine.update_settings(language=lang)
             self.app.rebuild()

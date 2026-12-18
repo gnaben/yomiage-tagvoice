@@ -6,6 +6,27 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.11.0 (2026-12-19)
+
+Speech can now be made on this PC with Irodori-TTS, as an alternative to Fish Audio. It is optional: without Irodori-TTS installed, nothing changes.
+
+### Added
+
+- **Irodori-TTS models.** A model name that starts with `irodori` is generated on your own GPU by [Irodori-TTS](https://github.com/Aratako/Irodori-TTS), which you install separately. Five names are in the Model drop-downs and can be named in a message: `irodori` (the original model), `irodori-pdd4` and `irodori-pdd2` (distilled, faster), `irodori-int8` and `irodori-mf-int8` (int8 weights, about 3.20 GiB of VRAM instead of 5 to 6). These messages cost nothing and their text is not sent to Fish Audio. See [Irodori-TTS](README.md#irodori-tts-speech-made-on-this-pc-optional).
+- **`irodori-mf-int8` uses a third-party checkpoint** (awepo/Irodori-TTS-v5-Small-MF-Quantized, MIT license), not one published by the authors of Irodori-TTS. `irodori-int8` is the official quantized release.
+- **The Irodori-TTS section of the window**: the folder where Irodori-TTS is installed, the reference audio file that gives it its voice, the state (Not loaded / Loading / Loaded, with the model name), how long the model stays loaded, and a Release button.
+- **The model is loaded only when needed and unloaded when idle.** Nothing is loaded at startup. Only one model is ever in VRAM: another one is loaded only after the previous model's process is confirmed gone. The loaded model is unloaded after 10 minutes without use by default (Don't keep / 5 / 10 / 30 / 60 minutes / Always). The model runs in its own process, which ends with the app.
+- **Acting tags work with Irodori-TTS as a style caption.** Tags such as `[cheerfully]` and `<whisper>…</whisper>` are taken out of the text and turned into one description of how to read the whole message; without tags the reading is plain. The tags are never read aloud.
+- **A comparison of every model**, Fish Audio and Irodori-TTS, with measured VRAM, load and generation times and advice on which to use: [docs/MODELS.md](docs/MODELS.md).
+- `get_status` reports `irodori`: whether a model is loaded, and which.
+- Three settings in `settings.json`: `irodori_dir`, `irodori_ref_wav` and `irodori_keep_min`.
+
+### Changed
+
+- The window is a little taller at startup, to make room for the new section.
+- **Times are shown with two decimal places everywhere**, for example `0.32s`: the Gen. time column of the history and the times in `logs/app.log`. They used to have one.
+- The history shows Irodori-TTS rows like any other: the model name in the Model column, the reference audio file name in the Voice column, and the time including any model loading in the Gen. time column.
+
 ## 0.10.0 (2026-12-17)
 
 The history now shows how long each message took, from receiving it to finished audio.

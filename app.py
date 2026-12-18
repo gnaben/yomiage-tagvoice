@@ -25,6 +25,12 @@ MODEL_PRESETS = [
     ("s2.1-pro", None),
     ("s3-pro-free", "model_note.free"),
     ("s2.1-pro-free", "model_note.free"),
+    # この PC の中の Irodori-TTS で作るもの（engine.irodori.MODELS）
+    ("irodori", "model_note.irodori"),
+    ("irodori-pdd4", "model_note.irodori_pdd4"),
+    ("irodori-pdd2", "model_note.irodori_pdd2"),
+    ("irodori-int8", "model_note.irodori_int8"),
+    ("irodori-mf-int8", "model_note.irodori_mf_int8"),
 ]
 # 「文章を作って再生」の囲むタグ。選んだ範囲を囲む（選んでいなければ空の対を入れて、間にカーソルを置く）。
 # カーソルの位置に入れる演技タグは、言語ごとに i18n.ACTING_TAGS にある。
@@ -187,7 +193,7 @@ class App:
         self.composer = None
         self._vol_job = None
         root.title(eng.APP_TITLE)
-        root.geometry("1230x810")
+        root.geometry("1230x890")
         root.minsize(520, 400)
         self.build()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -263,6 +269,38 @@ class App:
             e.bind("<Return>", lambda _e: self.on_voice_apply())
         for var in (self.model, self.voice):
             var.trace_add("write", lambda *_: self.sync_voice_note())
+
+        local = ttk.LabelFrame(root, text=t("irodori.title"), padding=8)
+        local.pack(fill="x", padx=8, pady=(8, 0))
+        row = ttk.Frame(local)
+        row.pack(fill="x")
+        ttk.Label(row, text=t("irodori.state")).pack(side="left")
+        self.irodori_status = tk.StringVar()
+        tip(self, ttk.Label(row, textvariable=self.irodori_status, font=(FONT, 9, "bold")),
+            "tip.irodori.status").pack(side="left", padx=(4, 16))
+        ttk.Label(row, text=t("irodori.keep")).pack(side="left")
+        self.irodori_keep = ttk.Combobox(row, state="readonly", width=12)
+        self.irodori_keep.pack(side="left", padx=(4, 10))
+        self.irodori_keep.bind("<<ComboboxSelected>>", self.on_irodori_keep)
+        tip(self, self.irodori_keep, "tip.irodori.keep")
+        tip(self, ttk.Button(row, text=t("irodori.release"), command=self.on_irodori_release),
+            "tip.irodori.release").pack(side="left")
+        self.irodori_error = ttk.Label(row, text="", foreground="#b00020")
+        self.irodori_error.pack(side="left", padx=8)
+        row = ttk.Frame(local)
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Label(row, text=t("irodori.dir")).pack(side="left")
+        self.irodori_dir = tk.StringVar()
+        tip(self, ttk.Entry(row, textvariable=self.irodori_dir, state="readonly"),
+            "tip.irodori.dir").pack(side="left", fill="x", expand=True, padx=4)
+        tip(self, ttk.Button(row, text=t("irodori.choose"), command=self.on_irodori_dir),
+            "tip.irodori.dir").pack(side="left")
+        ttk.Label(row, text=t("irodori.ref")).pack(side="left", padx=(12, 0))
+        self.irodori_ref = tk.StringVar()
+        tip(self, ttk.Entry(row, textvariable=self.irodori_ref, state="readonly"),
+            "tip.irodori.ref").pack(side="left", fill="x", expand=True, padx=4)
+        tip(self, ttk.Button(row, text=t("irodori.choose"), command=self.on_irodori_ref),
+            "tip.irodori.ref").pack(side="left")
 
         shared = ttk.LabelFrame(root, text=t("shared.title"), padding=8)
         shared.pack(fill="x", padx=8, pady=(8, 0))
@@ -394,6 +432,7 @@ class App:
         self.show_state()
         self.show_ws()
         self.show_shared()
+        self.show_irodori()
         self.show_note()
         self.refresh_history()
 
@@ -567,6 +606,64 @@ class App:
         if value != self.engine.settings["shared_interval"]:
             self.engine.update_settings(shared_interval=value)
 
+    # ---- Irodori-TTS ----
+    @staticmethod
+    def keep_label(minutes):
+        if minutes == eng.irodori.KEEP_NEVER:
+            return t("irodori.keep.never")
+        if minutes == eng.irodori.KEEP_FOREVER:
+            return t("irodori.keep.forever")
+        return t("irodori.keep.min", n=f"{minutes:g}")
+
+    def show_irodori(self):
+        """Irodori-TTS の欄の、常駐の状態・常駐時間・場所。"""
+        manager, s = self.engine.irodori, self.engine.settings
+        state, model = manager.status()
+        # 載っていないときは、使えるかどうか（場所が未設定・見つからない）を先に知らせる
+        problem = manager.problem() if state == "unloaded" else None
+        self.irodori_status.set(t("irodori.status." + (problem or state), model=model or ""))
+        error = manager.last_error
+        self.irodori_error.config(text=t("irodori.error", error=error[:90]) if error else "")
+        keep = manager.keep_minutes()
+        # settings.json に一覧に無い値（例: 1分）が書かれていたら、それも選択肢に出す
+        self.keep_values = sorted(set(eng.irodori.KEEP_CHOICES) | {keep},
+                                  key=lambda m: (m == eng.irodori.KEEP_FOREVER, m))
+        self.irodori_keep.config(values=[self.keep_label(m) for m in self.keep_values])
+        self.irodori_keep.set(self.keep_label(keep))
+        self.irodori_dir.set(s["irodori_dir"] or t("irodori.no_dir"))
+        self.irodori_ref.set(s["irodori_ref_wav"] or t("irodori.no_ref"))
+
+    def on_irodori_keep(self, _event=None):
+        i = self.irodori_keep.current()
+        self.irodori_keep.selection_clear()
+        if i >= 0:
+            self.engine.update_settings(irodori_keep_min=self.keep_values[i])
+
+    def on_irodori_release(self):
+        # プロセスが終わるのを待つので、画面を止めないように別スレッドで。結果は poll() で表示に出る
+        threading.Thread(target=self.engine.irodori.release, daemon=True).start()
+
+    def on_irodori_dir(self):
+        current = self.engine.settings["irodori_dir"]
+        folder = filedialog.askdirectory(
+            parent=self.root, title=t("irodori.choose_dir_title"), mustexist=True,
+            initialdir=current if os.path.isdir(current) else None,
+        )
+        if folder:
+            self.engine.update_settings(irodori_dir=os.path.normpath(folder))
+            self.show_irodori()
+
+    def on_irodori_ref(self):
+        current = os.path.dirname(self.engine.settings["irodori_ref_wav"])
+        path = filedialog.askopenfilename(
+            parent=self.root, title=t("irodori.choose_ref_title"),
+            filetypes=[(t("irodori.audio_files"), "*.wav *.flac *.mp3 *.ogg *.opus *.m4a"), ("*", "*.*")],
+            initialdir=current if os.path.isdir(current) else None,
+        )
+        if path:
+            self.engine.update_settings(irodori_ref_wav=os.path.normpath(path))
+            self.show_irodori()
+
     # ---- 音声（モデルと声） ----
     def on_voice_apply(self):
         model, voice = self.model.get().strip(), self.voice_field.voice_id()
@@ -581,7 +678,9 @@ class App:
         self.engine.update_settings(tts_model=model, tts_reference_id=voice)
         self.voice_field.reload()  # 初めての ID なら、リストに増えている
         self.voice_field.set_voice(voice)
-        self.voice_note.config(text=t("note.applied"))
+        unavailable = eng.irodori.is_irodori(model) and (
+            self.engine.irodori.problem() or not eng.irodori.model_key(model))
+        self.voice_note.config(text=t("note.irodori_unavailable" if unavailable else "note.applied"))
 
     def on_model_selected(self, _event=None):
         """プルダウンから選んだら、補足を外したモデル名だけを欄に入れて、すぐ適用する。"""
@@ -640,6 +739,7 @@ class App:
         self.shared_cleanup.set(s["shared_cleanup"])
         self.shared_commands.set(s["shared_commands"])
         self.show_shared()
+        self.show_irodori()
 
     def show_command_result(self):
         """コマンド（commands.py）が設定を変えたとき、変わりうる部品だけを今の設定に合わせる。
@@ -770,6 +870,8 @@ class App:
             return t("dash")  # 生成していないもの（除外・破棄・コマンド）と、声を記録する前の履歴
         if not voice:
             return t("voice.default")  # 声を指定せずに作ったもの（Fish 側の既定の声）
+        if eng.irodori.is_irodori(h.get("model")):
+            return os.path.splitext(str(voice))[0][:24]  # Irodori は参照音声のファイル名
         return labels.get(voice) or short_voice(str(voice))  # リストから消した声は短い ID
 
     @staticmethod
@@ -779,7 +881,7 @@ class App:
         if sec is None:
             # 生成していないもの（除外・破棄・コマンド）と、時間を記録する前の履歴は「—」
             return t("gen_time.cache") if h.get("cached") else t("dash")
-        return t("gen_time.then_cache" if h.get("cached") else "gen_time.sec", sec=f"{sec:.1f}")
+        return t("gen_time.then_cache" if h.get("cached") else "gen_time.sec", sec=f"{sec:.2f}")  # 時間は、どこでも小数2桁
 
     @staticmethod
     def source_label(h):
@@ -856,6 +958,8 @@ class App:
                     self.show_ws()
                 elif ev[0] == "shared":
                     self.show_shared()
+                elif ev[0] == "irodori":
+                    self.show_irodori()
                 elif ev[0] == "command":
                     self.show_command_result()
         except queue.Empty:

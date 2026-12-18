@@ -141,7 +141,7 @@ The labels below are the English ones; the app can also be shown in Japanese.
 | `could not reach the app` | The app is not running, `ws_host` is still `127.0.0.1`, the address or port is wrong, or a firewall blocks it |
 | `unauthorized` | The token in `config.json` does not match the app's. Copy it again |
 | `queued ...` but no sound | Speech is off, the tag is unticked in the filter, or the volume is 0. The Status column of the history row shows why: "Filtered out", "Discarded (speech off)" or "Failed" |
-| The history shows "Failed" | Fish Audio rejected the request: bad API key, unknown model or voice ID, or no credit left. The reason is in `logs/app.log` |
+| The history shows "Failed" | Fish Audio rejected the request: bad API key, unknown model or voice ID, or no credit left. For an `irodori` model: Irodori-TTS is not set up in the app, or it could not load the model. The reason is in `logs/app.log` |
 | `written ...` (shared folder) but nothing in the history | **Watch** is not ticked, the app watches a different folder, or the sync service has not delivered the file yet. Check that the file appears in the folder on the speaker machine. The words next to the checkbox in the Shared folder section show the state |
 | A command sent through the shared folder changes nothing, and the history shows "Refused (not allowed)" | **Allow commands from the shared folder** is not ticked in the app. Tick it and send the command again; a refused command is not run later |
 | `the app refused the message: unknown tag: ...` | `set_tag` named a tag key the app does not have. The keys are listed in **Edit tags…** |

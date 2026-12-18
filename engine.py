@@ -1,6 +1,7 @@
 """yomiage-tagvoice の中身（GUI なし）。
 
-queue\\ の JSON を監視し、Fish Audio で音声を作って PC スピーカーで鳴らす。
+queue\\ の JSON を監視し、Fish Audio か、この PC の中の Irodori-TTS（irodori.py）で音声を作って、
+PC スピーカーで鳴らす。
 GUI からは Engine のメソッドを呼び、Engine.events（queue.Queue）で変化を受け取る。
 """
 import ctypes
@@ -21,6 +22,7 @@ import uuid
 from datetime import datetime
 
 import i18n
+import irodori
 from commands import READ_ONLY, TYPE_COMMAND, describe, message_type
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +30,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.10.0"
+VERSION = "0.11.0"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -126,6 +128,11 @@ DEFAULT_SETTINGS = {
     # 共有フォルダに置かれたコマンド（発話 ON/OFF・音量など）を実行する。既定は断る。
     # フォルダに書ける人なら誰でもミュートを解除できるようになるので、画面でチェックしたときだけ。
     "shared_commands": False,
+    # Irodori-TTS（この PC の中で動く音声合成。別に入れておく）。モデルが irodori 系のときに使う
+    "irodori_dir": "",  # Irodori-TTS を置いたフォルダ（.venv のあるところ）。空なら未設定
+    "irodori_ref_wav": "",  # 声にする参照音声のファイル。空ならモデル任せの声
+    # 最後の生成から何分たったら VRAM を空けるか。0 は常駐しない（毎回ロード）、-1 はずっと
+    "irodori_keep_min": irodori.KEEP_DEFAULT,
 }
 
 
@@ -263,6 +270,17 @@ def build_tts_request(text, model, reference_id, key):
     )
 
 
+def to_opus(src, opus_path):
+    """wav などを opus に直す（Irodori の出力を、Fish Audio のものと同じ形でキャッシュに残すため）。"""
+    subprocess.run(
+        [ffmpeg_path(), "-y", "-loglevel", "error", "-i", src, "-c:a", "libopus", "-b:a", "96k",
+         "-f", "opus", opus_path],
+        check=True,
+        capture_output=True,
+        **NO_WINDOW,
+    )
+
+
 def fish_tts(text, out_path, model=TTS_MODEL, reference_id=DEFAULT_VOICE):
     """Fish Audio で opus を作って out_path に保存する。失敗は例外。"""
     key = fish_key()
@@ -396,7 +414,7 @@ def play_audio(opus_path, get_volume, stop_event):
 
 
 class Engine:
-    def __init__(self, base=BASE, tts=fish_tts, player=play_audio):
+    def __init__(self, base=BASE, tts=fish_tts, player=play_audio, local_tts=None):
         self.base = base
         self.queue_dir = os.path.join(base, "queue")
         self.done_dir = os.path.join(base, "done")
@@ -408,6 +426,10 @@ class Engine:
         self.tts = tts
         self.player = player
         self.events = queue.Queue()  # ("state", state, pending) / ("history",) / ("voices",) など
+        # Irodori-TTS の常駐プロセスの管理。起動時には何も載せない（初めて使うときにロードする）
+        self.irodori = local_tts or irodori.Irodori(
+            lambda: self.settings, log=lambda line: log(self.base, line),
+            on_change=lambda: self.events.put(("irodori",)), log_dir=os.path.join(base, "logs"))
         self.lock = threading.Lock()
         self.settings = self._load_settings()
         self._settings_mtime = self._mtime(self.settings_path)
@@ -459,8 +481,12 @@ class Engine:
                 s["language"] = saved["language"]
             if isinstance(saved.get("ws_port"), int) and 0 < saved["ws_port"] < 65536:
                 s["ws_port"] = saved["ws_port"]
-            if isinstance(saved.get("shared_dir"), str):  # 空（未設定）に戻せる
-                s["shared_dir"] = saved["shared_dir"].strip()
+            for k in ("shared_dir", "irodori_dir", "irodori_ref_wav"):  # 空（未設定）に戻せる
+                if isinstance(saved.get(k), str):
+                    s[k] = saved[k].strip()
+            keep = irodori.clean_keep_minutes(saved.get("irodori_keep_min"))
+            if keep is not None:
+                s["irodori_keep_min"] = keep
             interval = saved.get("shared_interval")
             if isinstance(interval, (int, float)) and not isinstance(interval, bool):
                 s["shared_interval"] = max(SHARED_INTERVAL_MIN, min(SHARED_INTERVAL_MAX, int(interval)))
@@ -612,6 +638,7 @@ class Engine:
     def shutdown(self):
         self._quit.set()
         self._stop_play.set()
+        self.irodori.shutdown()  # 常駐プロセスを終わらせる（生成の途中でも）
         if self._thread:
             self._thread.join(timeout=3)
 
@@ -697,6 +724,9 @@ class Engine:
         out["tag_labels"] = self.category_labels()  # {タグのキー: 画面に出している名前}
         out["state"] = self.state  # "idle" / "generating" / "playing"
         out["queue"] = len(self._pending_files()) + self._replays.qsize()  # 待っている件数
+        # Irodori-TTS の常駐の状態: "unloaded" / "loading" / "resident" と、載っているパターン名
+        state, pattern = self.irodori.status()
+        out["irodori"] = {"state": state, "pattern": pattern}
         out["version"] = VERSION
         return out
 
@@ -877,6 +907,7 @@ class Engine:
         while not self._quit.is_set():
             try:
                 self.reload_settings_if_changed()
+                self.irodori.tick()  # 常駐時間を過ぎていたら解放する
                 if time.time() - last_prune > 3600:
                     last_prune = time.time()
                     self._prune()
@@ -974,13 +1005,21 @@ class Engine:
         if not src or not model or src.get("kind") == "command":
             return
         voice = optional_name(voice)
-        if voice:
+        local = irodori.is_irodori(model)
+        if local:
+            # Irodori の声は、設定の参照音声で決まる。Fish Audio の声の ID は使わない
+            voice, req_voice = self.irodori.voice_name(), None
+        elif voice:
             self._remember_voice(voice)
         else:
             # 声の指定が無ければ、元の発話のものを引き継ぐ（まだ生成していなければ、指定か今の設定）。
-            # 空の文字列は「Fish 側の既定の声で作った」という記録なので、無い（None）とは区別する
-            voice = next((v for v in (src.get("reference_id"), src.get("req_voice")) if v is not None),
+            # 空の文字列は「Fish 側の既定の声で作った」という記録なので、無い（None）とは区別する。
+            # Irodori で作った行の声（参照音声のファイル名）は、Fish Audio には渡せないので引き継がない
+            used = None if irodori.is_irodori(src.get("model")) else src.get("reference_id")
+            voice = next((v for v in (used, src.get("req_voice")) if v is not None),
                          self.settings["tts_reference_id"])
+        if not local:
+            req_voice = voice
         with self.lock:
             candidates = list(reversed(self.history))
         for h in candidates:  # 同じテキスト・声・モデルの音声が残っていれば使い回す
@@ -995,7 +1034,7 @@ class Engine:
                        f" regenerating {src['text'][:40]!r}")
         entry = self._add_history(
             src["text"], src["category"], "waiting", src.get("source"), src.get("ip"),
-            req_model=model, req_voice=voice,
+            req_model=model, req_voice=req_voice,
         )
         entry["regen_of"] = src["id"]  # 履歴で元の発話と区別するための印
         self._speak(entry, asked)
@@ -1014,33 +1053,42 @@ class Engine:
                 entry["gen_sec"], entry["cached"] = None, False
                 self._set_state("generating")
                 self._set_status(entry, "generating")
-                spoken = clean_for_speech(entry["text"])
-                if not spoken:
-                    self._set_status(entry, "no_text")
-                    return
-                audio = entry["id"] + ".opus"
-                path = os.path.join(self.cache_dir, audio)
-                t0 = time.time()
                 with self.lock:  # 生成のたびに今の設定を読むので、変更は次の生成から効く
                     # メッセージで指定があればそれを、無ければ設定の値を使う
                     model = entry.get("req_model") or self.settings["tts_model"]
                     voice = entry.get("req_voice")
                     if voice is None:  # 空は「Fish 側の既定の声」の指定（履歴からの再生成で入る）
                         voice = self.settings["tts_reference_id"]
+                local = irodori.is_irodori(model)  # この PC の中の Irodori-TTS で作る
+                if local:
+                    # 演技タグは本文から外して、読み方の指示（style caption）に回す
+                    spoken, caption = irodori.prepare(entry["text"], clean_for_speech)
+                    voice = self.irodori.voice_name()  # 声は、設定の参照音声
+                else:
+                    spoken = clean_for_speech(entry["text"])
+                if not spoken:
+                    self._set_status(entry, "no_text")
+                    return
+                audio = entry["id"] + ".opus"
+                path = os.path.join(self.cache_dir, audio)
+                t0 = time.time()
                 # 失敗しても、どのモデルと声で試したかは残す
                 entry["model"] = model
                 entry["reference_id"] = voice
                 try:
-                    self.tts(spoken, path, model, voice)  # voice が空なら Fish 側の既定の声
+                    if local:
+                        self._local_tts(spoken, caption, path, model)
+                    else:
+                        self.tts(spoken, path, model, voice)  # voice が空なら Fish 側の既定の声
                 finally:  # 失敗したときも、失敗するまでの時間を残す。時計が戻されても負にはしない
                     entry["gen_sec"] = round(max(0.0, time.time() - received), 2)
                 entry["audio"] = audio
                 log(
                     self.base,
-                    f"tts generated {os.path.getsize(path)} bytes in {time.time() - t0:.1f}s"
+                    f"tts generated {os.path.getsize(path)} bytes in {time.time() - t0:.2f}s"
                     f" (model {model}{' [requested]' if entry.get('req_model') else ''},"
                     f" voice {voice or 'default'}{' [requested]' if entry.get('req_voice') else ''});"
-                    f" {entry['gen_sec']:.1f}s since received",
+                    f" {entry['gen_sec']:.2f}s since received",
                 )
             else:
                 entry["cached"] = True
@@ -1055,13 +1103,26 @@ class Engine:
             dur = time.time() - t0
             if result == "stopped":
                 self._set_status(entry, "stopped")
-                log(self.base, f"playback stopped by user after {dur:.1f}s")
+                log(self.base, f"playback stopped by user after {dur:.2f}s")
             else:
                 self._set_status(entry, "played")
-                log(self.base, f"playback finished: {dur:.1f}s at volume {self.settings['volume']}")
+                log(self.base, f"playback finished: {dur:.2f}s at volume {self.settings['volume']}")
         except Exception as e:
             self._set_status(entry, "failed")
             log(self.base, f"speak failed: {type(e).__name__}: {e}")
+
+    def _local_tts(self, texts, caption, path, model):
+        """Irodori-TTS で作って、Fish Audio のものと同じ opus にして path に保存する。失敗は例外。"""
+        wav = os.path.splitext(path)[0] + ".irodori.wav"
+        log(self.base, f"irodori: {len(texts)} chunk(s), style caption {caption!r}")
+        try:
+            self.irodori.synthesize(model, texts, caption, wav)
+            to_opus(wav, path)
+        finally:
+            try:
+                os.remove(wav)
+            except OSError:
+                pass
 
     def _discard(self, path):
         try:

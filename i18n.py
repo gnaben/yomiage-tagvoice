@@ -36,6 +36,16 @@ STRINGS = {
     "model_note.default": {"ja": "既定・演技指示対応", "en": "default, follows acting directions"},
     "model_note.free": {"ja": "無料", "en": "free"},
     "model_note.format": {"ja": "{name}（{note}）", "en": "{name} ({note})"},
+    "model_note.irodori": {"ja": "ローカル・Irodori 元モデル", "en": "local, Irodori original"},
+    "model_note.irodori_pdd4": {"ja": "ローカル・蒸留4ステップ・速い", "en": "local, distilled 4-step, fast"},
+    "model_note.irodori_pdd2": {"ja": "ローカル・蒸留2ステップ・最速", "en": "local, distilled 2-step, fastest"},
+    "model_note.irodori_int8": {"ja": "ローカル・int8 量子化・省VRAM", "en": "local, int8, low VRAM"},
+    "model_note.irodori_mf_int8": {"ja": "ローカル・MeanFlow int8・省VRAM・速い",
+                                   "en": "local, MeanFlow int8, low VRAM, fast"},
+    "note.irodori_unavailable": {
+        "ja": "適用しました（Irodori-TTS がまだ使えません。下の Irodori-TTS の欄を確認してください）",
+        "en": "Applied (Irodori-TTS is not ready yet: check the Irodori-TTS section below)",
+    },
     "volume": {"ja": "音量", "en": "Volume"},
     "clear_queue": {"ja": "キュー全クリア", "en": "Clear queue"},
     "stop": {"ja": "停止", "en": "Stop"},
@@ -99,6 +109,70 @@ STRINGS = {
     "export.working": {"ja": "MP3に書き出し中…", "en": "Exporting MP3…"},
     "export.done": {"ja": "書き出しました: {path}", "en": "Exported: {path}"},
     "export.failed": {"ja": "書き出しに失敗しました。\n{error}", "en": "Export failed.\n{error}"},
+    # ---- Irodori-TTS（この PC の中で動く音声合成） ----
+    "irodori.title": {
+        "ja": "Irodori-TTS（この PC の中で音声を作る。モデルが irodori 系のときに使う）",
+        "en": "Irodori-TTS (makes the speech on this PC; used when the model is an irodori one)",
+    },
+    "irodori.state": {"ja": "状態:", "en": "State:"},
+    "irodori.status.unset": {"ja": "未設定（Irodori-TTS の場所を選んでください）",
+                             "en": "Not set up (choose the Irodori-TTS folder)"},
+    "irodori.status.missing_dir": {"ja": "Irodori-TTS のフォルダが見つかりません",
+                                   "en": "The Irodori-TTS folder was not found"},
+    "irodori.status.missing_python": {"ja": "フォルダの中に仮想環境（.venv）がありません",
+                                      "en": "No virtual environment (.venv) in the folder"},
+    "irodori.status.missing_worker": {"ja": "irodori_worker.py がアプリのフォルダにありません",
+                                      "en": "irodori_worker.py is missing from the app folder"},
+    "irodori.status.unloaded": {"ja": "未ロード", "en": "Not loaded"},
+    "irodori.status.loading": {"ja": "ロード中（{model}）", "en": "Loading ({model})"},
+    "irodori.status.resident": {"ja": "常駐中（{model}）", "en": "Loaded ({model})"},
+    "irodori.keep": {"ja": "常駐時間", "en": "Keep loaded"},
+    "irodori.keep.never": {"ja": "常駐しない", "en": "Don't keep"},
+    "irodori.keep.min": {"ja": "{n}分", "en": "{n} min"},
+    "irodori.keep.forever": {"ja": "ずっと", "en": "Always"},
+    "irodori.release": {"ja": "解放", "en": "Release"},
+    "irodori.error": {"ja": "直前の失敗: {error}", "en": "Last failure: {error}"},
+    "irodori.dir": {"ja": "Irodori-TTS の場所", "en": "Irodori-TTS folder"},
+    "irodori.ref": {"ja": "参照音声", "en": "Reference audio"},
+    "irodori.choose": {"ja": "選ぶ…", "en": "Choose…"},
+    "irodori.choose_dir_title": {"ja": "Irodori-TTS を置いたフォルダを選ぶ",
+                                 "en": "Choose the folder where Irodori-TTS is installed"},
+    "irodori.choose_ref_title": {"ja": "声にする参照音声のファイルを選ぶ",
+                                 "en": "Choose the reference audio file for the voice"},
+    "irodori.audio_files": {"ja": "音声ファイル", "en": "Audio files"},
+    "irodori.no_dir": {"ja": "（未設定）", "en": "(not set)"},
+    "irodori.no_ref": {"ja": "（なし: モデル任せの声）", "en": "(none: the model picks the voice)"},
+    "tip.irodori.status": {
+        "ja": "Irodori-TTS のモデルが、いま GPU のメモリ（VRAM）に載っているか。起動時は載せず、irodori 系のモデルで"
+              "初めて生成するときにロードします（十数秒）。載せておくのは1パターンだけで、別のパターンが来たら載せ替えます。",
+        "en": "Whether an Irodori-TTS model is in GPU memory (VRAM) now. Nothing is loaded at startup; the model is loaded "
+              "the first time an irodori model is used (ten-odd seconds). Only one pattern is kept: another one replaces it.",
+    },
+    "tip.irodori.keep": {
+        "ja": "最後の生成からこの時間使われなければ、モデルを VRAM から自動で降ろします。「常駐しない」は毎回ロードして"
+              "終わったら降ろし（毎回十数秒掛かります）、「ずっと」は降ろしません。変えるとすぐ効きます。既定は10分。",
+        "en": "The model is unloaded from VRAM when it has not been used for this long since the last generation. "
+              "'Don't keep' loads it for every message and unloads it afterwards (ten-odd seconds each time); "
+              "'Always' never unloads it. A change takes effect at once. The default is 10 minutes.",
+    },
+    "tip.irodori.release": {
+        "ja": "常駐中のモデルを今すぐ降ろして、VRAM を空けます。次に irodori 系で生成するときに、またロードします。"
+              "生成の途中で押すと、その1件は失敗になります。",
+        "en": "Unload the model now and free the VRAM. It is loaded again the next time an irodori model is used. "
+              "Pressing this during a generation makes that one message fail.",
+    },
+    "tip.irodori.dir": {
+        "ja": "Irodori-TTS を置いたフォルダ（中に .venv があるところ）。未設定でも Fish Audio のモデルは今までどおり使えます。",
+        "en": "The folder where Irodori-TTS is installed (the one that holds .venv). "
+              "Fish Audio models work as before even when this is not set.",
+    },
+    "tip.irodori.ref": {
+        "ja": "Irodori-TTS の声にする参照音声のファイル（数秒〜30秒ほどの wav など）。次の生成から使います。"
+              "irodori 系のモデルでは、上の「声 (reference_id)」やメッセージの voice は使いません。",
+        "en": "The reference audio file that gives Irodori-TTS its voice (a wav or similar, a few seconds to about 30). "
+              "Used from the next message on. With an irodori model, the Voice (reference_id) above and the voice "
+              "named in a message are not used.",
+    },
     # ---- サーバーの状態 ----
     "ws.disabled": {"ja": "サーバー: 無効", "en": "Server: off"},
     "ws.starting": {"ja": "サーバー: 起動中…", "en": "Server: starting…"},
@@ -235,10 +309,12 @@ STRINGS = {
     },
     "tip.model": {
         "ja": "Fish Audio の生成モデル。一覧から選ぶとすぐ適用され、次の生成から使います。一覧に無い名前も書けます"
-              "（書いたら「適用」）。モデルによって、料金と、[明るく] のような演技タグが効くかどうかが変わります。",
+              "（書いたら「適用」）。モデルによって、料金と、[明るく] のような演技タグが効くかどうかが変わります。"
+              "irodori で始まるものは、この PC の中の Irodori-TTS で作ります（無料。下の Irodori-TTS の欄で設定）。",
         "en": "Fish Audio model. Picking one from the list applies it at once, from the next message on. You can also "
               "type a name that is not listed (then press Apply). Price, and whether acting tags such as [cheerfully] "
-              "have an effect, depend on the model.",
+              "have an effect, depend on the model. Names starting with irodori are made on this PC by Irodori-TTS "
+              "(free; set it up in the Irodori-TTS section below).",
     },
     "tip.voice_id": {
         "ja": "Fish Audio の声。一度使った声が一覧に並び、選ぶとすぐ適用されて、次の生成から使います。"
@@ -397,9 +473,10 @@ STRINGS = {
     "tip.col.voice": {
         "ja": "音声を作るのに実際に使った声。「声のリスト…」で付けた名前を出し、名前の無い声は ID の先頭を出します。"
               "「既定」は声を指定せずに作ったもの（Fish Audio の既定の声）、「—」は音声を作っていないか、"
-              "声の記録が無いものです。",
+              "声の記録が無いものです。Irodori-TTS で作ったものは、参照音声のファイル名が出ます。",
         "en": "The voice actually used: the name given in 'Voice list…', or the start of the ID if it has no name. "
               "'Default': made without naming a voice (Fish Audio's default voice). "
+              "For speech made by Irodori-TTS, the name of the reference audio file. "
               "'—': no audio was generated, or the voice was not recorded.",
     },
     "tip.col.gen_time": {

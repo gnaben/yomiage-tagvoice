@@ -29,5 +29,8 @@
  "shared_dir": "",
  "shared_interval": 3,
  "shared_cleanup": true,
- "shared_commands": false
+ "shared_commands": false,
+ "irodori_dir": "",
+ "irodori_ref_wav": "",
+ "irodori_keep_min": 10
 }

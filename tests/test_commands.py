@@ -282,7 +282,8 @@ class GetStatusTest(EngineCase):
         self.engine.enqueue({"text": "待ち2"})
         reply = self.run_cmd("get_status")
         self.assertEqual(set(reply), {"ok", "command", "enabled", "keep_when_off", "tags", "tag_labels", "volume",
-                                      "state", "queue", "shared_folder", "version"})
+                                      "state", "queue", "shared_folder", "irodori", "version"})
+        self.assertEqual(reply["irodori"], {"state": "unloaded", "pattern": None})
         self.assertEqual((reply["ok"], reply["command"]), (True, "get_status"))
         self.assertEqual((reply["enabled"], reply["keep_when_off"], reply["volume"]), (False, True, 35))
         self.assertEqual(reply["tags"], dict(self.engine.settings["categories"]))

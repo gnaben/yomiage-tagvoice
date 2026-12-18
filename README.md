@@ -4,7 +4,7 @@
 
 > **To AI agents:** read [AGENTS.md](AGENTS.md) first, then follow the [agent guide](docs/AGENT_GUIDE.md) to set this up. AGENTS.md also has the exact JSON you can POST directly.
 
-A small desktop app for Windows and macOS that speaks what your AI assistant says. An assistant running anywhere (another machine, a VM, a container) sends short text messages; the app turns each one into speech with [Fish Audio](https://fish.audio/) and plays it on this PC's speakers.
+A small desktop app for Windows and macOS that speaks what your AI assistant says. An assistant running anywhere (another machine, a VM, a container) sends short text messages; the app turns each one into speech with [Fish Audio](https://fish.audio/) and plays it on this PC's speakers. Optionally, it can make the speech on this PC instead, with [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional).
 
 ![How it works: an AI agent sends JSON (text to speak, or a command) over HTTP / WebSocket, through a shared folder, or into the queue folder; yomiage-tagvoice passes only the checked tags to Fish Audio, and the audio plays on the PC speakers](docs/images/diagram-en.png)
 
@@ -16,7 +16,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 ![The main window: status and switches at the top, the tag filter, voice settings, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
 
-*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, or the Voice and Gen. time columns of the history added in 0.9.1 and 0.10.0.*
+*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, the Voice and Gen. time columns of the history added in 0.9.1 and 0.10.0, or the Irodori-TTS section added in 0.11.0, which sits between Voice and Shared folder.*
 
 - Receives text over HTTP, WebSocket, a watched folder, or JSON files dropped into a shared, synced folder such as Google Drive
 - The same routes accept a few [commands](#commands-speech-onoff-tags-volume-stop-clear-queue): speech on/off, a tag on/off, volume, stop, clear the queue, and `get_status` to ask how the app is set. Nothing else can be changed from outside.
@@ -30,7 +30,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.10.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.11.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -38,6 +38,7 @@ The version is shown in the window title (`yomiage-tagvoice v0.10.0`) and in the
 - Python 3.10 or later, with Tk (included in the python.org installer for both systems)
 - [ffmpeg](https://ffmpeg.org/): `winget install Gyan.FFmpeg` on Windows, `brew install ffmpeg` on macOS
 - A Fish Audio account and API key. Speech generation is billed by Fish Audio.
+- Optional: [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional) installed on the same PC, with a CUDA GPU, to make speech locally instead.
 
 ## Setup
 
@@ -128,7 +129,7 @@ The key is only ever sent to `api.fish.audio` in the `Authorization` header. It 
 ### Choosing a voice and a model
 
 - **Voice**: a Fish Audio voice has an ID (the `reference_id`), the long hexadecimal string in the voice's page address. Pick a voice you have used before from the Voice (reference_id) drop-down, or paste a new ID there and press Apply. If the field is empty, no `reference_id` is sent and Fish Audio uses its default voice.
-- **Model**: pick one from the Model drop-down or type any model name. The drop-down lists `drama-3`, `s3-pro`, `s2.1-pro`, `s3-pro-free` and `s2.1-pro-free`. Model names and prices change; check the [Fish Audio documentation](https://docs.fish.audio/) for what your account can use. To change the list, edit `MODEL_PRESETS` in `app.py`.
+- **Model** ([comparison of all models](docs/MODELS.md)): pick one from the Model drop-down or type any model name. The drop-down lists `drama-3`, `s3-pro`, `s2.1-pro`, `s3-pro-free` and `s2.1-pro-free`. Model names and prices change; check the [Fish Audio documentation](https://docs.fish.audio/) for what your account can use. To change the list, edit `MODEL_PRESETS` in `app.py`. The names starting with `irodori` in the drop-down are not Fish Audio models: they are made on this PC by [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional).
 
 #### The voice list
 
@@ -139,7 +140,59 @@ Every voice ID you apply or use in the window, and every `voice` named in a mess
 - The list holds up to 100 voices. When it is full, the oldest voice without a name makes room for a new one; named voices are never dropped automatically.
 - A `voice` in a message still takes priority over the voice set in the app, and only adds to the list: it does not change the setting.
 
-The model and the voice take effect from the next message, without a restart. The app does not check the values: a wrong model name or voice ID makes Fish Audio return an error and that message is marked Failed in the history.
+The model and the voice take effect from the next message, without a restart. The app does not check the values: a wrong model name or voice ID makes Fish Audio return an error and that message is marked Failed in the history. A model name that starts with `irodori` is never sent to Fish Audio.
+
+## Irodori-TTS (speech made on this PC, optional)
+
+Besides Fish Audio, the app can make speech with [Irodori-TTS](https://github.com/Aratako/Irodori-TTS), a Japanese text-to-speech model that runs on your own GPU. It is optional and not bundled: without it, everything else works as before. With it, a message whose model name starts with `irodori` is generated on this PC, free of charge, and its text is not sent to Fish Audio.
+
+Setup:
+
+1. Install Irodori-TTS yourself, following its README (clone the repository and run `uv sync` with the extra for your GPU), so that the folder holds a `.venv`. A CUDA GPU is assumed. The model files are downloaded from Hugging Face the first time each model is used.
+2. In the **Irodori-TTS** section of the window, press **Choose…** next to **Irodori-TTS folder** and pick that folder.
+3. Press **Choose…** next to **Reference audio** and pick a recording of the voice you want (a wav or similar, a few seconds to about 30). With no reference audio the model picks a voice itself.
+4. Choose one of the models below in the Model drop-down, or name it in a message (`"model": "irodori-pdd4"`).
+
+| Model name | What it loads | Resident VRAM | Generation |
+|---|---|---|---|
+| `irodori` | [Aratako/Irodori-TTS-v5-Small](https://huggingface.co/Aratako/Irodori-TTS-v5-Small), the original model (40 steps) | 5.79 GiB | 1.14 s |
+| `irodori-pdd4` | [dena-ai/Irodori-TTS-v5-Small-PDD-4step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-4step), distilled to 4 steps | 5.79 GiB | 0.36 s |
+| `irodori-pdd2` | [dena-ai/Irodori-TTS-v5-Small-PDD-2step](https://huggingface.co/dena-ai/Irodori-TTS-v5-Small-PDD-2step), distilled to 2 steps | 5.21 GiB | 0.30 s |
+| `irodori-int8` | [Aratako/Irodori-TTS-v5-Small-Quantized](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized) `int8-weight-only`, the official int8 version of the original model (40 steps) | 3.20 GiB | 1.38 s |
+| `irodori-mf-int8` | [awepo/Irodori-TTS-v5-Small-MF-Quantized](https://huggingface.co/awepo/Irodori-TTS-v5-Small-MF-Quantized) `int8-weight-only`, an int8 version of the MeanFlow model (4 steps) | 3.20 GiB | 0.38 s |
+
+Measured on one PC (GeForce RTX 4070 Ti SUPER, Windows 11) with a line that becomes 8.76 seconds of audio; loading a model takes 12 to 17 seconds. All five run in BF16 (for the int8 models, the layers that are not quantized). **[docs/MODELS.md](docs/MODELS.md) compares every model, Fish Audio included**: load times, how the numbers were measured, what to expect of quality and emotion, and which model suits which use.
+
+**`irodori-mf-int8` uses a third-party checkpoint.** It is not published by the authors of Irodori-TTS: it is their MeanFlow model (Aratako/Irodori-TTS-v5-Small-MF) quantized by a third party, under the MIT license. `irodori-int8` is the official quantized release, which exists only for the original model.
+
+### Loading and releasing the model
+
+- **Nothing is loaded when the app starts.** The model is loaded the first time an `irodori` model is used, so that message takes 12 to 17 seconds longer.
+- **Only one model is ever loaded.** A message for another `irodori` model unloads the current one first, and the new one is loaded only after the old model's process is confirmed gone, so two models never share the VRAM. This holds for every way a message arrives, for replays from the history, and when a release happens while a model is loading. If the old process cannot be confirmed gone, the message fails instead of loading a second model.
+- **Keep loaded** sets how long the model stays in VRAM after its last generation: Don't keep (load for every message and unload afterwards) / 5 min / 10 min / 30 min / 60 min / Always. **The default is 10 minutes.** A change takes effect at once and is saved as `irodori_keep_min`.
+- **Release** unloads the model at once. Pressing it during a generation makes that one message fail.
+- **State** shows Not loaded / Loading (model) / Loaded (model), or what is missing when Irodori-TTS cannot be used. `get_status` reports the same as `irodori`.
+- The model runs in a separate process (`irodori_worker.py`, started with the Python of Irodori-TTS's `.venv`). Unloading ends that process, which is what frees the VRAM. If it dies, it is started again for the next message, and it ends when the app exits. Its output is in `logs/irodori-worker.log`.
+
+### Voice and acting tags with Irodori-TTS
+
+- **The voice is the reference audio file**, not a Fish Audio voice. With an `irodori` model, the Voice (reference_id) field and the `voice` in a message are not used. The Voice column of the history shows the file name.
+- **Acting tags become a style caption.** Irodori-TTS takes one description of how to read (a style caption) for the whole message, so the app takes the tags out of the text and builds that description from them. Nothing of a tag is left in the text to be read aloud.
+
+| In the message | What Irodori-TTS gets |
+|---|---|
+| No tag | The text as it is, with the caption `落ち着いた声で、素直で自然な読み方で` (a calm, plain, natural reading) |
+| Bracket tags, e.g. `[明るく]やった！[嬉しそうに]できたよ。` | The text without the tags (`やった！ できたよ。`) and the caption `明るく、嬉しそうに、感情をたっぷり込めて`: the words inside the tags in order, then "with plenty of feeling" |
+| The English tags of the writing window, e.g. `[cheerfully]` | Replaced by their Japanese counterparts (`明るく`). Any other tag goes into the caption as written |
+| `<soft>…</soft>`, `<slow>…</slow>`, `<whisper>…</whisper>` | The tags are removed, the words inside stay, and `やわらかく` / `ゆっくり` / `ささやくように` is added to the caption |
+| Any other angle-bracket tag, e.g. `<|phoneme_start|>` | Removed |
+
+- A tag applies to the whole message, wherever it stands. The same tag counts once, and at most 6 go into the caption.
+- A Markdown link `[words](address)` keeps its words. URLs, emoji and Markdown decoration are removed as for Fish Audio.
+- Text longer than about 120 characters is split at sentence ends, generated piece by piece, and joined with short pauses.
+- The caption used for each message is written to `logs/app.log`. To change the wording, edit `PLAIN_CAPTION`, `EMOTION_SUFFIX` and `WRAP_CAPTIONS` in `irodori.py`.
+
+If Irodori-TTS cannot be used (folder not set or not found, no `.venv`, reference file missing, an unknown `irodori-…` name), the message is marked Failed, the reason is shown in the Irodori-TTS section and written to `logs/app.log`, and Fish Audio models keep working.
 
 ## Sending text
 
@@ -158,7 +211,7 @@ A message is a JSON object. Only `text` is required.
 | `ts` | Sender's timestamp, any string | Time of receipt |
 | `id` | Unique id of the message. Used only by the [shared folder](#4-shared-folder-google-drive-and-the-like) route, to speak each file once | The file name |
 
-Bracket tags such as `[cheerfully]` and angle-bracket tags such as `<whisper>...</whisper>` are passed to Fish Audio untouched; whether they have an effect depends on the model. Before speaking, the app removes URLs, emoji and Markdown decoration (`*`, backticks, leading `#` and `>`). The history keeps the original text.
+Bracket tags such as `[cheerfully]` and angle-bracket tags such as `<whisper>...</whisper>` are passed to Fish Audio untouched; whether they have an effect depends on the model. Before speaking, the app removes URLs, emoji and Markdown decoration (`*`, backticks, leading `#` and `>`). The history keeps the original text. With an `irodori` model the tags are not read aloud either: they are taken out of the text and turned into a style caption ([details](#voice-and-acting-tags-with-irodori-tts)).
 
 There are four ways in. All of them end up in the same queue.
 
@@ -265,7 +318,8 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "tag_labels": {"report": "Report", "chat": "Chat", "question": "Question", "alert": "Alert", "other": "Other"},
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
- "version": "0.10.0"}
+ "irodori": {"state": "unloaded", "pattern": null},
+ "version": "0.11.0"}
 ```
 
 | Field | Meaning |
@@ -358,14 +412,14 @@ Right-click a row (or select it and use the buttons above the list):
 
 In the Model column, "(requested)" marks a model the sender asked for in the message, and "(regenerated)" a row made by replaying with another model or voice.
 
-The Voice column shows the name from the [voice list](#the-voice-list), or the start of the voice ID (`0a1b2c3d…`) if the voice has no name. If two voices have the same name, the start of the ID follows the name. "Default" means no voice was specified, so Fish Audio used its default voice. "—" means no audio was generated, or the row was saved before the app recorded voices.
+The Voice column shows the name from the [voice list](#the-voice-list), or the start of the voice ID (`0a1b2c3d…`) if the voice has no name. If two voices have the same name, the start of the ID follows the name. "Default" means no voice was specified, so Fish Audio used its default voice. "—" means no audio was generated, or the row was saved before the app recorded voices. For speech made by Irodori-TTS it shows the name of the reference audio file.
 
 The Gen. time column shows how long it took from receiving the message until its audio was ready. It includes time spent in the queue, so a message that waited for an earlier one to finish playing (or that was held while speech was off) shows a longer time. To compare models, look at messages that did not have to wait, or at the `tts generated … in N s` lines in `logs/app.log`, which time only the request to Fish Audio.
 
 | Shown | Meaning |
 |---|---|
-| `2.3s` | Audio was generated, 2.3 seconds after the message was received. If the status is Failed and no audio could be made, this is the time until it failed |
-| `2.3s → cache` | Generated in 2.3 seconds; the last replay used the cached audio instead of generating it again |
+| `2.34s` | Audio was generated, 2.34 seconds after the message was received. If the status is Failed and no audio could be made, this is the time until it failed |
+| `2.34s → cache` | Generated in 2.34 seconds; the last replay used the cached audio instead of generating it again |
 | `Cache` | Replayed from cached audio, and the time it originally took was not recorded (rows from before 0.10.0) |
 | `—` | No audio was generated (filtered out, discarded, nothing to read, commands), or the row is from before 0.10.0 |
 
@@ -385,6 +439,7 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Edit tags… | Tag editor: Add, Rename, Delete, ↑ ↓ to reorder |
 | Voice: Model, Voice (reference_id), Apply, Reset to defaults | Model and voice used from the next message on |
 | Voice list… | Name the voices used so far, or remove them from the list |
+| Irodori-TTS: State, Keep loaded, Release, Irodori-TTS folder, Reference audio | [Local speech](#irodori-tts-speech-made-on-this-pc-optional): whether a model is in VRAM now, how long it stays after its last use (default 10 min), unload it now, where Irodori-TTS is installed, and the audio file that gives it its voice |
 | Shared folder: Watch, Choose folder…, Check every N s | Read JSON files dropped into a synced folder; which folder; how often to look (1 to 60 seconds). The words after the second checkbox show the state: Off / Choose a folder / Cannot open the folder / Watching |
 | Delete message files older than 1 hour from the folder | Tidy the shared folder. Untick to leave every file in place |
 | Allow commands from the shared folder | Also run [command](#commands-speech-onoff-tags-volume-stop-clear-queue) files dropped into the shared folder. Off by default: with it on, anyone who can write to the folder can unmute this PC |
@@ -433,6 +488,9 @@ Press **Write and speak…** to open a small window where you can type any text 
 | `shared_interval` | Seconds between looks at the shared folder, 1 to 60 (default 3) |
 | `shared_cleanup` | Delete message files from the shared folder one hour after they were written (default `true`) |
 | `shared_commands` | Run command files dropped into the shared folder (default `false`). Commands over HTTP and WebSocket do not depend on this |
+| `irodori_dir` | Folder where [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional) is installed (the one that holds `.venv`). Empty by default: not set up |
+| `irodori_ref_wav` | Reference audio file for the Irodori-TTS voice. Empty by default: the model picks a voice |
+| `irodori_keep_min` | Minutes an Irodori-TTS model stays in VRAM after its last generation (default `10`). `0`: do not keep it, `-1`: keep it always. Other numbers of minutes work too |
 
 The last 200 history entries are kept in `history.json`; audio for the most recent 50 is kept in `cache\`. The ids of messages taken from the shared folder are kept in `shared_seen.json` for 7 days.
 
@@ -467,7 +525,7 @@ Read this before you let another machine send to the app.
 - **Anyone who can write to the shared folder can make this PC speak**, and spend your Fish Audio credits, if you turn on the [shared folder](#4-shared-folder-google-drive-and-the-like) route. There is no token on that route: access to the folder is the only protection. Share the folder with as few accounts as possible, give write access only to the sender, and switch **Watch** off when you do not use it. Messages also sit in the sync service's cloud until they are deleted.
 - **[Commands](#commands-speech-onoff-tags-volume-stop-clear-queue) can switch speech and tags on or off, change the volume, stop playback and empty the queue, and nothing else.** Anyone with the token can send them over HTTP or WebSocket. Through the shared folder they are refused unless you tick **Allow commands from the shared folder**; leave it unticked unless you trust everyone who can write to that folder, because a command can unmute a PC you muted on purpose. Every command that ran, and every one refused for lack of that permission, is listed in the history.
 - **`settings.json` and `fish.env` hold secrets** and `history.json`, `shared_seen.json`, `queue\`, `done\`, `cache\` and `logs\` hold everything that was said. They are in `.gitignore`; keep it that way.
-- **Message text is sent to Fish Audio**, a third party. Do not send anything you would not send to them.
+- **Message text is sent to Fish Audio**, a third party. Do not send anything you would not send to them. Messages made with an `irodori` model are generated on this PC and are not sent.
 - Windows may ask whether to allow Python through the firewall the first time the app listens on a non-local address. Allow it only on private networks.
 
 ## Files
@@ -478,6 +536,8 @@ Read this before you let another machine send to the app.
 | `i18n.py` | Every string shown in the window, in English and Japanese |
 | `tooltip.py` | The explanations shown when the mouse rests on a control |
 | `engine.py` | Queue, Fish Audio request, playback, settings, history |
+| `irodori.py` | Irodori-TTS: starting, keeping and releasing the model process; acting tags to style caption |
+| `irodori_worker.py` | The model process itself. Run by the Python of Irodori-TTS, not by the app's |
 | `ws_server.py` | HTTP and WebSocket server (aiohttp) |
 | `shared_folder.py` | Watches the shared folder and passes new message files to the queue |
 | `commands.py` | The list of commands and the checks on a command message |
@@ -488,7 +548,7 @@ Read this before you let another machine send to the app.
 | `settings.example.json`, `fish.env.example` | Samples; the real files are created locally and not committed |
 | `AGENTS.md` | Entry point for AI agents, with the message format |
 | `CHANGELOG.md`, `CHANGELOG.ja.md` | What changed in each version, in English and Japanese |
-| `docs/` | Setup guide for AI agents, and the screenshots used on this page |
+| `docs/` | Setup guide for AI agents, the [model comparison](docs/MODELS.md), and the screenshots used on this page |
 | `tests/` | Unit tests |
 
 Playback converts the audio to WAV with ffmpeg. On Windows it is played through the MCI API, which is what allows volume changes and stopping in the middle of a message. On macOS it is played by `afplay`.
@@ -499,13 +559,14 @@ Playback converts the audio to WAV with ffmpeg. On Windows it is played through 
 .venv\Scripts\python -m unittest discover tests -v
 ```
 
-The tests replace Fish Audio and the audio player with fakes: they make no sound, call no API and need no key. The server and client tests listen on a free port on `127.0.0.1`. The MP3 tests need ffmpeg and are skipped without it.
+The tests replace Fish Audio and the audio player with fakes: they make no sound, call no API and need no key. The server and client tests listen on a free port on `127.0.0.1`. The MP3 tests need ffmpeg and are skipped without it. The Irodori-TTS tests use a fake model process and need neither Irodori-TTS nor a GPU.
 
 ## Limitations
 
 - Windows and macOS only. Linux is not supported: there is no playback code for it.
 - On macOS the volume cannot be changed in the middle of a message.
-- One voice service (Fish Audio).
+- Two ways to make speech: Fish Audio, and Irodori-TTS on this PC. Irodori-TTS was verified on Windows with a CUDA GPU only; it is untested on macOS.
+- With Irodori-TTS, an acting tag applies to the whole message, not to the place where it stands, and sound tags such as a sigh become part of the reading style instead of a sound.
 
 ## License
 
