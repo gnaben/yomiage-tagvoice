@@ -112,6 +112,28 @@ def build_command(name, value=None, tag=None):
     return message
 
 
+def join_token(argv, option_strings):
+    """Turn "--token VALUE" into "--token=VALUE" when VALUE starts with "-".
+
+    A random token starts with "-" about once in 64, and argparse would take such a value
+    for another option and stop with "expected one argument". A word that is exactly one of
+    this command's own options is left alone, so a forgotten value is still reported.
+    """
+    out, i = [], 0
+    while i < len(argv):
+        if argv[i] == "--":
+            out.extend(argv[i:])
+            break
+        nxt = argv[i + 1] if i + 1 < len(argv) else ""
+        if argv[i] == "--token" and nxt.startswith("-") and nxt != "--" and nxt not in option_strings:
+            out.append("--token=" + nxt)
+            i += 2
+        else:
+            out.append(argv[i])
+            i += 1
+    return out
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Send text to yomiage-tagvoice.")
     p.add_argument("text", nargs="*", help="text to speak (read from stdin when omitted)")
@@ -126,7 +148,7 @@ def main(argv=None):
     p.add_argument("--tag", help="tag key for --command set_tag")
     p.add_argument("--timeout", type=float, default=5.0)
     p.add_argument("-q", "--quiet", action="store_true", help="print nothing and always exit 0")
-    a = p.parse_args(argv)
+    a = p.parse_args(join_token(sys.argv[1:] if argv is None else list(argv), p._option_string_actions))
 
     def fail(msg):
         if a.quiet:

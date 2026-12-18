@@ -30,7 +30,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.11.0"
+VERSION = "0.11.1"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -812,7 +812,10 @@ class Engine:
     def ensure_ws_token(self):
         """WebSocket 用の共有トークン。無ければ作って settings.json に保存する。"""
         if not self.settings["ws_token"]:
-            self.update_settings(ws_token=secrets.token_urlsafe(32))
+            token = secrets.token_urlsafe(32)
+            while token.startswith("-"):  # "-" 始まりはコマンドラインでオプションと間違われるので作り直す
+                token = secrets.token_urlsafe(32)
+            self.update_settings(ws_token=token)
             log(self.base, "ws token generated and saved to settings.json")
         return self.settings["ws_token"]
 

@@ -89,6 +89,25 @@ class SpeakClientTest(unittest.TestCase):
         self.assertNotIn("wrong-token", out + err)
         self.assertEqual(self.queued(), [])
 
+    def test_token_that_starts_with_a_hyphen_is_accepted(self):
+        # 乱数のトークンは約 1/64 の確率で "-" から始まる。argparse にオプションと間違えさせない。
+        for token in ("-abcDEF_123", "--abcDEF_123", "-qZ9_x"):
+            self.ws.token = token
+            for argv in (("--url", self.url, "--token", token, "届く"),
+                         ("--url", self.url, "--token=" + token, "届く"),
+                         ("--token", token, "--url", self.url, "--command", "get_status")):
+                code, out, err = self.run_speak(*argv)
+                self.assertEqual((code, err), (0, ""), argv)
+                self.assertNotIn(token, out)
+        self.assertEqual(len(self.queued()), 6)
+
+    def test_token_option_without_a_value_is_still_an_error(self):
+        for argv in (("--url", self.url, "a", "--token"), ("--token", "--url", self.url, "a"),
+                     ("--token", "-q", "--url", self.url, "a")):
+            with self.assertRaises(SystemExit, msg=argv), contextlib.redirect_stderr(io.StringIO()):
+                speak.main(list(argv))
+        self.assertEqual(self.queued(), [])
+
     def test_missing_settings_empty_text_and_unreachable_app(self):
         self.assertEqual(self.run_speak("a")[0], 1)
         self.assertEqual(self.run_speak("--url", self.url, "--token", self.ws.token, "  ")[0], 1)

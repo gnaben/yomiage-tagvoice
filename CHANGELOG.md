@@ -6,6 +6,15 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.11.1 (2026-12-19)
+
+A fix for shared tokens that start with a hyphen. Nothing needs to be done when updating, and your token stays the same.
+
+### Fixed
+
+- **`speak.py --token` failed when the token started with `-`.** The command stopped with `argument --token: expected one argument` before sending anything, because the token was taken for another option. About one generated token in 64 starts this way. Such a token now works, both as `--token VALUE` and as `--token=VALUE`. The environment variable, `config.json` and senders that post the JSON themselves were never affected.
+- **A newly generated token no longer starts with `-`**, so it is also safe with an older copy of `speak.py` and with other command-line tools. A token that already exists is kept as it is, including one that starts with `-`.
+
 ## 0.11.0 (2026-12-19)
 
 Speech can now be made on this PC with Irodori-TTS, as an alternative to Fish Audio. It is optional: without Irodori-TTS installed, nothing changes.

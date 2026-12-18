@@ -30,7 +30,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.11.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.11.1`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -319,7 +319,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.0"}
+ "version": "0.11.1"}
 ```
 
 | Field | Meaning |

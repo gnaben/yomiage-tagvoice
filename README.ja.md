@@ -24,7 +24,7 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 
 画面は英語と日本語を切り替えられます（既定は英語）。[言語](#言語) を見てください。この README では、日本語にしたときの表示で説明します。
 
-バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.11.0`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
+バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.11.1`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
 このアプリは、バージョン 0.3.0 までは **ai-voice-speaker** という名前でした。前のリポジトリのアドレスは、ここへ転送されます。前の名前の設定は、もう読みません。名前が変わる前にセットアップした場合は、[docs/MIGRATION.ja.md](docs/MIGRATION.ja.md) の手順を一度だけ行ってください。
 
@@ -319,7 +319,7 @@ echo '{"text": "こんにちは", "category": "chat"}' | ssh windows-pc 'python 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.0"}
+ "version": "0.11.1"}
 ```
 
 | 項目 | 意味 |

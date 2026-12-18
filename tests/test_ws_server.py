@@ -51,6 +51,18 @@ class WsServerTest(unittest.TestCase):
         again = eng.Engine(base=self.tmp.name, tts=None, player=None)
         self.assertEqual(again.settings["ws_token"], self.ws.token)
 
+    def test_generated_token_never_starts_with_a_hyphen(self):
+        from unittest import mock
+        made = iter(["-starts-with-a-hyphen", "--two-hyphens", "ok-inside-and-at-the-end-"])
+        self.engine.settings["ws_token"] = ""
+        with mock.patch.object(eng.secrets, "token_urlsafe", side_effect=lambda n: next(made)):
+            self.assertEqual(self.engine.ensure_ws_token(), "ok-inside-and-at-the-end-")
+
+    def test_existing_token_that_starts_with_a_hyphen_is_kept(self):
+        self.engine.settings["ws_token"] = "-made-by-an-older-version"
+        self.assertEqual(self.engine.ensure_ws_token(), "-made-by-an-older-version")
+        self.assertEqual(WsServer(self.engine).token, "-made-by-an-older-version")
+
     def test_header_token_message_lands_in_queue(self):
         replies = self.talk(
             [json.dumps({"text": "[明るく]やっほー", "category": "chat", "ts": "t1"})],
