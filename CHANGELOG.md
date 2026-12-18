@@ -6,6 +6,18 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.11.2 (2026-12-19)
+
+A fix for the history on macOS, found while checking version 0.11.1 on a real Mac. Nothing needs to be done when updating.
+
+### Fixed
+
+- **The Gen. time column of the history was too narrow on macOS.** With the Mac's larger default font, a long value such as "888.80s → cache" did not fit in the column and was cut off. The column's width is now worked out from the font in use. On Windows the column looks the same as before. The fix was tested on Windows, and then applied to the Mac, where all 294 unit tests passed. The window itself was not looked at on the Mac.
+
+### Changed
+
+- **The READMEs say exactly what was checked on a real Mac** (a MacBook Air with Apple M5, macOS 27.2, on 2026-12-19) and what was not: see [macOS](README.md#macos).
+
 ## 0.11.1 (2026-12-19)
 
 A fix for shared tokens that start with a hyphen. Nothing needs to be done when updating, and your token stays the same.

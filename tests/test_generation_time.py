@@ -310,6 +310,25 @@ class ColumnTest(TimeCase):
             for text in (widest, i18n.t("col.gen_time")):
                 self.assertLessEqual(cell.measure(text) + 8, width, text)
 
+    def test_column_grows_with_a_wider_font(self):
+        """Mac のように既定のフォントが大きいと、決め打ちの幅 120 には収まらない。幅はフォントの実測から決める。"""
+        from tkinter import font
+        cell = font.nametofont("TkDefaultFont", root=self.root)
+        size = cell.cget("size")
+        self.addCleanup(lambda: cell.configure(size=size))
+        cell.configure(size=abs(size) * 2)
+        for lang in ("ja", "en"):
+            self.engine.update_settings(language=lang)
+            self.app.rebuild()
+            width = self.app.tree.column("gen_time", "width")
+            widest = self.app.gen_time_label({"gen_sec": 888.8, "cached": True})
+            self.assertGreater(cell.measure(widest), 120)  # 元の幅では足りない大きさで試している
+            for text in (widest, i18n.t("col.gen_time")):
+                self.assertLessEqual(cell.measure(text) + 8, width, text)
+
+    def test_column_is_never_narrower_than_before(self):
+        self.assertGreaterEqual(self.app.tree.column("gen_time", "width"), 120)
+
 
 if __name__ == "__main__":
     unittest.main()

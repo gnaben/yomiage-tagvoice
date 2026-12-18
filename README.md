@@ -30,11 +30,11 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.11.1`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.11.2`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
-- Windows 10 or 11, or macOS (verified on a real Mac, macOS 27.2 on Apple silicon, 2026-12-12).
+- Windows 10 or 11, or macOS (checked on a real Mac, macOS 27.2 on Apple silicon; what was and was not confirmed is listed under [macOS](#macos)).
 - Python 3.10 or later, with Tk (included in the python.org installer for both systems)
 - [ffmpeg](https://ffmpeg.org/): `winget install Gyan.FFmpeg` on Windows, `brew install ffmpeg` on macOS
 - A Fish Audio account and API key. Speech generation is billed by Fish Audio.
@@ -68,7 +68,12 @@ python client\speak.py -c chat "Hello. Can you hear me?"
 
 The same source files run on both systems; the app checks the operating system when it starts and picks the right way to play sound, to prevent double starts and so on. The window (Tk) is the same.
 
-> **Verified on a real Mac** (macOS 27.2, Apple silicon, 2026-12-12): installing with Homebrew, starting the window, generating speech and playing it through `afplay`, and receiving a message over HTTP all worked. The LaunchAgent script has not been tried yet.
+> **Checked on a real Mac.** Version 0.11.1 was tried on 2026-12-19 on a MacBook Air (Apple M5, macOS 27.2, Homebrew Python 3.15.3 with Tk 9.1, ffmpeg 9.1), from a fresh clone.
+>
+> - **Confirmed**: installing (venv and `requirements.txt`); the app starts and listens on `127.0.0.1:8765`; `speak.py --command get_status` answers; one message sent to Fish Audio (`s3-pro-free`) was generated, the log recorded that playback finished, and the history showed it as played with its generation time; a message for an `irodori` model, with Irodori-TTS not installed, failed on its own with the reason in the log, and the app kept running.
+> - **Not confirmed that day**: nobody listened to the sound (playback was confirmed from the log and the history only), and the window was not looked at (the display was asleep). An earlier check on 2026-12-12 covered starting the window and playback through `afplay`.
+> - **Not tried**: the LaunchAgent script, and generating speech with Irodori-TTS.
+> - One unit test of 292 failed on the Mac: the history's Gen. time column was too narrow for the Mac's font. Version 0.11.2 sizes that column from the font. The fix was then applied to the same Mac (MacBook Air, Apple M5, macOS 27.2), and all 294 unit tests passed there. Only the tests were run: the window of 0.11.2 was not looked at on the Mac.
 
 ```sh
 brew install ffmpeg python-tk       # python-tk only if you use Homebrew's Python
@@ -319,7 +324,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.1"}
+ "version": "0.11.2"}
 ```
 
 | Field | Meaning |
@@ -544,7 +549,7 @@ Read this before you let another machine send to the app.
 | `recv_text.py` | Puts JSON from standard input into `queue\` |
 | `client/speak.py` | Sender command, standard library only |
 | `install_task.ps1` | Windows: registers the logon task |
-| `install_launchagent.sh` | macOS: registers the LaunchAgent (untested) |
+| `install_launchagent.sh` | macOS: registers the LaunchAgent (untested: not tried on a real Mac) |
 | `settings.example.json`, `fish.env.example` | Samples; the real files are created locally and not committed |
 | `AGENTS.md` | Entry point for AI agents, with the message format |
 | `CHANGELOG.md`, `CHANGELOG.ja.md` | What changed in each version, in English and Japanese |
@@ -565,7 +570,7 @@ The tests replace Fish Audio and the audio player with fakes: they make no sound
 
 - Windows and macOS only. Linux is not supported: there is no playback code for it.
 - On macOS the volume cannot be changed in the middle of a message.
-- Two ways to make speech: Fish Audio, and Irodori-TTS on this PC. Irodori-TTS was verified on Windows with a CUDA GPU only; it is untested on macOS.
+- Two ways to make speech: Fish Audio, and Irodori-TTS on this PC. Irodori-TTS was verified on Windows with a CUDA GPU only. Generating speech with it is untested on macOS. What was confirmed on a real Mac is the behavior without it: a message for an `irodori` model fails on its own with the reason shown, and the app and Fish Audio keep working as usual.
 - With Irodori-TTS, an acting tag applies to the whole message, not to the place where it stands, and sound tags such as a sigh become part of the reading style instead of a sound.
 
 ## License

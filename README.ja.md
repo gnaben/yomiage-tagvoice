@@ -24,7 +24,7 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 
 画面は英語と日本語を切り替えられます（既定は英語）。[言語](#言語) を見てください。この README では、日本語にしたときの表示で説明します。
 
-バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.11.1`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
+バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.11.2`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
 このアプリは、バージョン 0.3.0 までは **ai-voice-speaker** という名前でした。前のリポジトリのアドレスは、ここへ転送されます。前の名前の設定は、もう読みません。名前が変わる前にセットアップした場合は、[docs/MIGRATION.ja.md](docs/MIGRATION.ja.md) の手順を一度だけ行ってください。
 
@@ -34,7 +34,7 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 
 ## 必要なもの
 
-- Windows 10 か 11、または macOS。**macOS 対応は、まだ実機で試していません。** 確認できていること・いないことは [macOS](#macos) にまとめています
+- Windows 10 か 11、または macOS。macOS は Mac 実機（macOS 27.2、Apple silicon）で確かめています。確認できていること・いないことは [macOS](#macos) にまとめています
 - Python 3.10 以降（Tk 付き。python.org のインストーラーなら、どちらの OS でも入っています）
 - [ffmpeg](https://ffmpeg.org/)。Windows は `winget install Gyan.FFmpeg`、macOS は `brew install ffmpeg`
 - Fish Audio のアカウントと API キー。音声の生成には Fish Audio の料金がかかります
@@ -68,7 +68,12 @@ python client\speak.py -c chat "こんにちは。聞こえますか？"
 
 ソースは Windows と共通です。起動時に OS を見て、音の鳴らし方や二重起動の防ぎ方などを切り替えます。画面（Tk）は同じです。
 
-> **Mac 実機で検証済みです**（macOS 27.2、Apple silicon、2026-12-12）。Homebrew でのインストール、ウィンドウの起動、音声生成と `afplay` での再生、HTTP でのメッセージ受信が動くことを確認しました。LaunchAgent のスクリプトはまだ試していません。
+> **Mac 実機で確かめています。** 2026-12-19 に、バージョン 0.11.1 を MacBook Air（Apple M5、macOS 27.2、Homebrew の Python 3.15.3 と Tk 9.1、ffmpeg 9.1）で、新しく clone した状態から試しました。
+>
+> - **確認できたこと**: インストール（venv と `requirements.txt`）。アプリが起動し、`127.0.0.1:8765` で待ち受けること。`speak.py --command get_status` に応答すること。Fish Audio（`s3-pro-free`）に1件送ると音声が生成され、ログに再生完了が記録され、履歴に「再生済み」と所要時間が出ること。Irodori-TTS を入れていない状態で `irodori` のモデルを指定すると、その1件だけが失敗し、理由がログに出て、アプリは動き続けること。
+> - **この日は確認できていないこと**: 音を耳では聞いていません（再生はログと履歴で確かめただけです）。ウィンドウも目では見ていません（ディスプレイがスリープしていました）。ウィンドウの起動と `afplay` での再生は、2026-12-12 の確認で見ています。
+> - **試していないこと**: LaunchAgent のスクリプトと、Irodori-TTS での音声生成。
+> - ユニットテスト292件のうち1件が、Mac で失敗しました。履歴の「所要時間」の列が、Mac のフォントには狭すぎました。バージョン 0.11.2 で、この列の幅をフォントに合わせて決めるようにしました。その後、この修正を同じ Mac（MacBook Air、Apple M5、macOS 27.2）に適用し、ユニットテスト全294件が通ることを確かめました。動かしたのはテストだけで、0.11.2 のウィンドウを Mac で目では見ていません。
 
 ```sh
 brew install ffmpeg python-tk       # python-tk は Homebrew の Python を使うときだけ
@@ -319,7 +324,7 @@ echo '{"text": "こんにちは", "category": "chat"}' | ssh windows-pc 'python 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.1"}
+ "version": "0.11.2"}
 ```
 
 | 項目 | 意味 |
@@ -544,7 +549,7 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 | `recv_text.py` | 標準入力の JSON を `queue\` に置く |
 | `client/speak.py` | 送信用のコマンド。標準ライブラリだけで動く |
 | `install_task.ps1` | Windows: ログオン時に起動するタスクを登録する |
-| `install_launchagent.sh` | macOS: LaunchAgent を登録する（未検証） |
+| `install_launchagent.sh` | macOS: LaunchAgent を登録する（未検証: Mac 実機では試していません） |
 | `settings.example.json`、`fish.env.example` | サンプル。本物のファイルは手元で作られ、コミットされません |
 | `AGENTS.md` | AI エージェント向けの入り口と、メッセージの形式（英語） |
 | `CHANGELOG.md`、`CHANGELOG.ja.md` | バージョンごとの変更点（英語と日本語） |
@@ -565,7 +570,7 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 
 - Windows と macOS だけに対応しています。Linux には再生の処理が無く、対応していません。
 - macOS では、再生の途中で音量を変えられません。
-- 音声を作る方法は、Fish Audio と、この PC の中の Irodori-TTS の2つです。Irodori-TTS は、Windows と CUDA の GPU の組み合わせでだけ確かめています。macOS では未確認です。
+- 音声を作る方法は、Fish Audio と、この PC の中の Irodori-TTS の2つです。Irodori-TTS は、Windows と CUDA の GPU の組み合わせでだけ確かめています。macOS では、Irodori-TTS での音声生成は未確認です。Mac 実機で確かめたのは、入れていないときの動きです。`irodori` のモデルを指定したメッセージは、理由を表示してその1件だけが失敗し、アプリと Fish Audio は通常どおり動きます。
 - Irodori-TTS では、演技タグは書いた場所ではなくメッセージ全体に効きます。ため息のような音のタグは、音にはならず、読み方の一部になります。
 
 ## ライセンス

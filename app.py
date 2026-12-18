@@ -398,6 +398,8 @@ class App:
                            ("model", 150), ("voice", 110), ("gen_time", 120), ("status", 134),
                            ("text", 300)):
             self.tree.heading(col, text=t("col." + col))
+            if col == "gen_time":
+                width = self.gen_time_width(width)
             self.tree.column(col, width=width, stretch=(col == "text"))
         sb = ttk.Scrollbar(hist, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
@@ -873,6 +875,22 @@ class App:
         if eng.irodori.is_irodori(h.get("model")):
             return os.path.splitext(str(voice))[0][:24]  # Irodori は参照音声のファイル名
         return labels.get(voice) or short_voice(str(voice))  # リストから消した声は短い ID
+
+    def gen_time_width(self, least):
+        """所要時間の列の幅。ふだん出るいちばん長い値と見出しが収まるように、フォントの実測から決める。
+
+        決め打ちの幅だと、既定のフォントが大きい Mac では値が切れる。least より狭くはしないので、
+        収まっていた環境（Windows）の見た目は変わらない。
+        """
+        from tkinter import font
+        widest = self.gen_time_label({"gen_sec": 888.8, "cached": True})
+        need = least
+        for name, text in (("TkDefaultFont", widest), ("TkHeadingFont", t("col.gen_time"))):
+            try:
+                need = max(need, font.nametofont(name, root=self.root).measure(text) + 12)  # 12 は左右の余白
+            except tk.TclError:
+                pass  # そのフォントが無い環境では、もとの幅のまま
+        return need
 
     @staticmethod
     def gen_time_label(h):
