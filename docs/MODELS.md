@@ -16,7 +16,7 @@ Every model name that yomiage-tagvoice handles, side by side: the Fish Audio mod
 
 Rules that hold for all Irodori-TTS models:
 
-- **Only one model is in VRAM at any time.** A message for another Irodori-TTS model unloads the current one first; the new one is loaded only after the old model's process is confirmed gone. Switching therefore costs a full load (12 to 17 seconds) each time, so choose one model for everyday use rather than mixing them message by message.
+- **Only one model is in VRAM at any time.** A message for another Irodori-TTS model unloads the current one first; the new one is loaded only after the old model's process is confirmed gone. Switching therefore costs a full load (12.05 to 17.33 seconds) each time, so choose one model for everyday use rather than mixing them message by message.
 - **Nothing is loaded at startup.** The first Irodori-TTS message loads the model, and takes that much longer.
 - **Keep loaded** (in the Irodori-TTS section of the window; `irodori_keep_min` in `settings.json`) sets how long the model stays in VRAM after its last generation: Don't keep / 5 / 10 / 30 / 60 minutes / Always. The default is 10 minutes. "Don't keep" frees the VRAM after every message, and every message then pays the load time.
 - **Release** unloads the model at once, for example just before starting a game. The next Irodori-TTS message loads it again.
@@ -32,10 +32,34 @@ Rules that hold for all Irodori-TTS models:
 | `irodori-int8` | Original model, 40 steps, int8 weights (other layers BF16) | 3.20 GiB | 13.81 s | 1.38 s | Expected to be close to `irodori`, with some loss from quantization | Same mechanism as `irodori` | Official ([Aratako/Irodori-TTS-v5-Small-Quantized](https://huggingface.co/Aratako/Irodori-TTS-v5-Small-Quantized), `int8-weight-only`) | Low VRAM when speed does not matter |
 | `irodori-mf-int8` | MeanFlow, 4 steps, int8 weights (other layers BF16) | 3.20 GiB | 12.05 s | 0.38 s | Expected to be below the original: distilled and quantized | Takes the caption, but its guidance is fixed in the weights, so the effect may be weaker. Not evaluated | **Third party** ([awepo/Irodori-TTS-v5-Small-MF-Quantized](https://huggingface.co/awepo/Irodori-TTS-v5-Small-MF-Quantized), `int8-weight-only`, MIT license). Not published by the Irodori-TTS author | Everyday use next to a game: low VRAM and fast |
 
-How the numbers were measured:
+### Measurement environment
 
-- **Machine**: one Windows 11 PC with a GeForce RTX 4070 Ti SUPER (16 GiB), on 2026-12-19, with yomiage-tagvoice 0.11.0 as shipped: every Irodori-TTS model runs with BF16 for the model and the codec, on CUDA.
-- **Clean state**: the app's own Irodori-TTS model was released before measuring and stayed unloaded throughout (checked before and after). No other Python process was using the GPU. VRAM in use before each load was about 2.60 GiB (desktop and other programs). The models were measured one after another, never two at once.
+The numbers in the table above were measured on this one PC on 2026-12-19. The versions were read on that PC the same day.
+
+| Item | Value |
+|---|---|
+| GPU | NVIDIA GeForce RTX 4070 Ti SUPER, 16 GB of VRAM (`nvidia-smi` reports 16376 MiB), driver 621.14 |
+| OS | Windows 11 Pro 26H2 (build 26300.10251), 64-bit |
+| CPU | AMD Ryzen 7 9800X3D (8 cores, 16 threads) |
+| Memory | 32 GB (DDR5-5600, 2 × 16 GB) |
+| Python | 3.12.8 (the one in the Irodori-TTS virtual environment) |
+| PyTorch | 2.10.0+cu128 (CUDA 12.8, cuDNN 9.10.2) |
+| Libraries in the same environment | torchaudio 2.10.0+cu128, torchao 0.16.0, transformers 5.12.1, peft 0.20.0, safetensors 0.7.0, dacvae 1.0.0, numpy 2.3.5 |
+| Irodori-TTS | [Aratako/Irodori-TTS](https://github.com/Aratako/Irodori-TTS) at commit `aeff593` |
+| App | yomiage-tagvoice 0.11.0 as shipped: every Irodori-TTS model runs with BF16 for the model and the codec, on CUDA |
+
+The conditions in short:
+
+- The line is one 45-character Japanese sentence that becomes 8.76 seconds of audio.
+- Generation is the median of five generations with the model already loaded.
+- VRAM in use before each load (the baseline) was about 2.60 GiB.
+- First load includes starting Python and importing PyTorch.
+- The first measurement ran while the app's own Irodori-TTS process was still in VRAM and competed with it, so it was discarded. The numbers in the table are from a second run, made after that model was released.
+- Numbers are given to two decimal places.
+
+### How the numbers were measured
+
+- **Clean state**: the app's own Irodori-TTS model was released before measuring and stayed unloaded throughout (checked before and after). The first results, taken before it was released, competed with it and are not used. No other Python process was using the GPU. VRAM in use before each load was about 2.60 GiB (desktop and other programs). The models were measured one after another, never two at once.
 - **Line**: one 45-character Japanese sentence that becomes 8.76 seconds of audio, with a reference audio file and the plain style caption.
 - **Resident VRAM**: the rise in the GPU's total memory in use (`nvidia-smi`) from before the load to after the first generation. It includes the codec, the text and caption encoders and PyTorch's cache. It moved by up to about 0.60 GiB between runs of the same model (`irodori-pdd4` read 5.62, 5.79 and 6.38 GiB; `irodori-pdd2` 5.21 and 5.79 GiB), so treat a difference of that size as noise. Much longer text needs somewhat more.
 - **First load**: from starting the model's process to the model being ready, including starting Python and importing PyTorch, with the model files already downloaded. The first use of each model also downloads it from Hugging Face.

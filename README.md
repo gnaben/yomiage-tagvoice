@@ -6,17 +6,17 @@
 
 A small desktop app for Windows and macOS that speaks what your AI assistant says. An assistant running anywhere (another machine, a VM, a container) sends short text messages; the app turns each one into speech with [Fish Audio](https://fish.audio/) and plays it on this PC's speakers. Optionally, it can make the speech on this PC instead, with [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional).
 
-![How it works: an AI agent sends JSON (text to speak, or a command) over HTTP / WebSocket, through a shared folder, or into the queue folder; yomiage-tagvoice passes only the checked tags to Fish Audio, and the audio plays on the PC speakers](docs/images/diagram-en.png)
+![How it works: an AI agent sends JSON (text to speak, or a command) over HTTP / WebSocket, through a shared folder, or into the queue folder; yomiage-tagvoice turns only the checked tags into speech with Fish Audio (cloud) or, optionally, Irodori-TTS on the same PC, and the audio plays on the PC speakers](docs/images/diagram-en.png)
 
 [![Demo video: an agent sending JSON over WebSocket on the left, the app speaking it and following commands on the right](docs/images/demo-en-thumb.jpg)](docs/images/demo-en.mp4)
 
-*▶ [Watch the demo (23 seconds, with sound)](docs/images/demo-en.mp4). It opens GitHub's player. An agent sends JSON over WebSocket: the app takes a message and speaks it, a command switches the "chat" tag off (the checkbox follows, and the next chat message stays silent), another command switches it back on, and at the end a tooltip appears over a control. It is shown in real time, not sped up: in this recording speech started 1.1 to 1.6 seconds after sending (that includes generating the voice), and a command showed in the window after about 0.1 second. The sender side is a mock-up of what was really sent; the app window and the voice are real, and everything shown is made-up sample data. Where no direct connection is possible, the [shared folder](#4-shared-folder-google-drive-and-the-like) route does the same job more slowly. There is also a [Japanese version](docs/images/demo.mp4).*
+*▶ [Watch the demo (23 seconds, with sound)](docs/images/demo-en.mp4). It opens GitHub's player. An agent sends JSON over WebSocket: the app takes a message and speaks it, a command switches the "chat" tag off (the checkbox follows, and the next chat message stays silent), another command switches it back on, and at the end a tooltip appears over a control. It is shown in real time, not sped up: in this recording speech started 1.2 to 2.2 seconds after sending (that includes generating the voice), and a command showed in the window after about 0.1 second. The sender side is a mock-up of what was really sent; the app window and the voice are real, and everything shown is made-up sample data. Where no direct connection is possible, the [shared folder](#4-shared-folder-google-drive-and-the-like) route does the same job more slowly. There is also a [Japanese version](docs/images/demo.mp4).*
 
 This app was called **ai-voice-speaker** until version 0.3.0, and the old repository address redirects here. Nothing under the old name is read any more: if you set it up before the rename, follow [docs/MIGRATION.md](docs/MIGRATION.md) once.
 
-![The main window: status and switches at the top, the tag filter, voice settings, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
+![The main window: status and switches at the top, the tag filter, voice settings, the Irodori-TTS section, the Shared folder section, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
 
-*The main window. Everything in the screenshots on this page is made-up sample data: the voice field is empty and the sender addresses are documentation examples (192.0.2.x). The screenshots were taken before version 0.6.0 and do not show the Shared folder section, which sits between Voice and Volume, the voice drop-downs and the Voice list… button added in 0.9.0, the Voice and Gen. time columns of the history added in 0.9.1 and 0.10.0, or the Irodori-TTS section added in 0.11.0, which sits between Voice and Shared folder.*
+*The main window in version 0.11.1. Everything in the screenshots on this page is made-up sample data: the voice names and IDs are invented, the sender addresses are documentation examples (192.0.2.x), and the Irodori-TTS folder, its reference audio and its "Loaded" state are examples set up for the picture.*
 
 - Receives text over HTTP, WebSocket, a watched folder, or JSON files dropped into a shared, synced folder such as Google Drive
 - The same routes accept a few [commands](#commands-speech-onoff-tags-volume-stop-clear-queue): speech on/off, a tag on/off, volume, stop, clear the queue, and `get_status` to ask how the app is set. Nothing else can be changed from outside.
@@ -401,7 +401,7 @@ From top to bottom:
 
 ### History and its right-click menu
 
-![Right-clicking a history row opens a menu: Replay, Replay with another model, Copy text, Export as MP3](docs/images/menu-en.png)
+![Right-clicking a history row opens a menu: Replay, Replay with another model or voice, Copy text, Export as MP3](docs/images/menu-en.png)
 
 Right-click a row (or select it and use the buttons above the list):
 
