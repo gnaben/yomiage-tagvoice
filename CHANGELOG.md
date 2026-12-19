@@ -17,6 +17,7 @@ A fix for the history on macOS, found while checking version 0.11.1 on a real Ma
 ### Changed
 
 - **The READMEs say exactly what was checked on a real Mac** (a MacBook Air with Apple M5, macOS 27.2, on 2026-12-19) and what was not: see [macOS](README.md#macos).
+- **`install_launchagent.sh` has now been tried on a real Mac** (the same MacBook Air, on 2026-12-19, with version 0.11.2). The script is unchanged. It registered the LaunchAgent, and the app started minimized by itself, answered `get_status` and spoke one test message, which the history showed as played. Not checked: the window was not looked at, nobody listened to the sound, and nobody logged out and in again, so the start at the next login itself was not seen.
 
 ## 0.11.1 (2026-12-19)
 

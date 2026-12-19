@@ -72,8 +72,9 @@ python client\speak.py -c chat "こんにちは。聞こえますか？"
 >
 > - **確認できたこと**: インストール（venv と `requirements.txt`）。アプリが起動し、`127.0.0.1:8765` で待ち受けること。`speak.py --command get_status` に応答すること。Fish Audio（`s3-pro-free`）に1件送ると音声が生成され、ログに再生完了が記録され、履歴に「再生済み」と所要時間が出ること。Irodori-TTS を入れていない状態で `irodori` のモデルを指定すると、その1件だけが失敗し、理由がログに出て、アプリは動き続けること。
 > - **この日は確認できていないこと**: 音を耳では聞いていません（再生はログと履歴で確かめただけです）。ウィンドウも目では見ていません（ディスプレイがスリープしていました）。ウィンドウの起動と `afplay` での再生は、2026-12-12 の確認で見ています。
-> - **試していないこと**: LaunchAgent のスクリプトと、Irodori-TTS での音声生成。
-> - ユニットテスト292件のうち1件が、Mac で失敗しました。履歴の「所要時間」の列が、Mac のフォントには狭すぎました。バージョン 0.11.2 で、この列の幅をフォントに合わせて決めるようにしました。その後、この修正を同じ Mac（MacBook Air、Apple M5、macOS 27.2）に適用し、ユニットテスト全294件が通ることを確かめました。動かしたのはテストだけで、0.11.2 のウィンドウを Mac で目では見ていません。
+> - **試していないこと**: Irodori-TTS での音声生成。
+> - ユニットテスト292件のうち1件が、Mac で失敗しました。履歴の「所要時間」の列が、Mac のフォントには狭すぎました。バージョン 0.11.2 で、この列の幅をフォントに合わせて決めるようにしました。その後、この修正を同じ Mac（MacBook Air、Apple M5、macOS 27.2）に適用し、ユニットテスト全294件が通ることを確かめました。0.11.2 のウィンドウを Mac で目では見ていません。
+> - **ログイン時の起動（LaunchAgent）**: 2026-12-19 に、同じ Mac で、バージョン 0.11.2 を使って `sh install_launchagent.sh` を実行しました。**確認できたこと**: plist が `~/Library/LaunchAgents/` に書き出されること。`launchctl list` に `com.yomiage-tagvoice.app` が、プロセス ID つき・終了コード 0 で出ること。アプリが `--minimized` で自動的に起動し、`127.0.0.1:8765` で待ち受けること。`get_status` がバージョン 0.11.2 で応答すること。テストのメッセージ1件が生成され、履歴に「再生済み」と出ること。`logs/launchagent.err.log` が空のままであること。**確認できていないこと**: ウィンドウを目では見ていません（ディスプレイがスリープしていて、スクリーンショットも撮れませんでした）。音を耳では聞いていません（再生はログと履歴で確かめただけです）。ログアウトしてログインし直すことはしていないので、次のログインで起動するところは見ていません。見たのは、登録した時点で起動すること（`RunAtLoad`）です。
 
 ```sh
 brew install ffmpeg python-tk       # python-tk は Homebrew の Python を使うときだけ
@@ -549,7 +550,7 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 | `recv_text.py` | 標準入力の JSON を `queue\` に置く |
 | `client/speak.py` | 送信用のコマンド。標準ライブラリだけで動く |
 | `install_task.ps1` | Windows: ログオン時に起動するタスクを登録する |
-| `install_launchagent.sh` | macOS: LaunchAgent を登録する（未検証: Mac 実機では試していません） |
+| `install_launchagent.sh` | macOS: LaunchAgent を登録する（Mac 実機で、登録とアプリの起動を確かめています。ログインし直したあとの起動は未確認です。[macOS](#macos) を参照） |
 | `settings.example.json`、`fish.env.example` | サンプル。本物のファイルは手元で作られ、コミットされません |
 | `AGENTS.md` | AI エージェント向けの入り口と、メッセージの形式（英語） |
 | `CHANGELOG.md`、`CHANGELOG.ja.md` | バージョンごとの変更点（英語と日本語） |

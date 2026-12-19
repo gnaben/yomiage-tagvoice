@@ -72,8 +72,9 @@ The same source files run on both systems; the app checks the operating system w
 >
 > - **Confirmed**: installing (venv and `requirements.txt`); the app starts and listens on `127.0.0.1:8765`; `speak.py --command get_status` answers; one message sent to Fish Audio (`s3-pro-free`) was generated, the log recorded that playback finished, and the history showed it as played with its generation time; a message for an `irodori` model, with Irodori-TTS not installed, failed on its own with the reason in the log, and the app kept running.
 > - **Not confirmed that day**: nobody listened to the sound (playback was confirmed from the log and the history only), and the window was not looked at (the display was asleep). An earlier check on 2026-12-12 covered starting the window and playback through `afplay`.
-> - **Not tried**: the LaunchAgent script, and generating speech with Irodori-TTS.
-> - One unit test of 292 failed on the Mac: the history's Gen. time column was too narrow for the Mac's font. Version 0.11.2 sizes that column from the font. The fix was then applied to the same Mac (MacBook Air, Apple M5, macOS 27.2), and all 294 unit tests passed there. Only the tests were run: the window of 0.11.2 was not looked at on the Mac.
+> - **Not tried**: generating speech with Irodori-TTS.
+> - One unit test of 292 failed on the Mac: the history's Gen. time column was too narrow for the Mac's font. Version 0.11.2 sizes that column from the font. The fix was then applied to the same Mac (MacBook Air, Apple M5, macOS 27.2), and all 294 unit tests passed there. The window of 0.11.2 was not looked at on the Mac.
+> - **Start at login (LaunchAgent)**: `sh install_launchagent.sh` was run on the same Mac on 2026-12-19, with version 0.11.2. **Confirmed**: the plist was written to `~/Library/LaunchAgents/`; `launchctl list` showed `com.yomiage-tagvoice.app` with a process ID and exit status 0; the app started by itself with `--minimized` and listened on `127.0.0.1:8765`; `get_status` answered with version 0.11.2; one test message was generated and the history showed it as played; `logs/launchagent.err.log` stayed empty. **Not confirmed**: the window was not looked at (the display was asleep and a screenshot could not be taken); nobody listened to the sound (playback was confirmed from the log and the history only); and nobody logged out and in again, so the start at the next login itself was not seen. What was seen is the start at the moment of registering (`RunAtLoad`).
 
 ```sh
 brew install ffmpeg python-tk       # python-tk only if you use Homebrew's Python
@@ -549,7 +550,7 @@ Read this before you let another machine send to the app.
 | `recv_text.py` | Puts JSON from standard input into `queue\` |
 | `client/speak.py` | Sender command, standard library only |
 | `install_task.ps1` | Windows: registers the logon task |
-| `install_launchagent.sh` | macOS: registers the LaunchAgent (untested: not tried on a real Mac) |
+| `install_launchagent.sh` | macOS: registers the LaunchAgent (tried on a real Mac: it registers and starts the app; the start after logging in again was not checked, see [macOS](#macos)) |
 | `settings.example.json`, `fish.env.example` | Samples; the real files are created locally and not committed |
 | `AGENTS.md` | Entry point for AI agents, with the message format |
 | `CHANGELOG.md`, `CHANGELOG.ja.md` | What changed in each version, in English and Japanese |

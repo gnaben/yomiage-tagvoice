@@ -3,7 +3,9 @@
 # Run from the app folder:   sh install_launchagent.sh
 # Remove it again with:      launchctl unload ~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist
 #                            rm ~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist
-# NOTE: written from Apple's documentation and not yet tried on a real Mac.
+# NOTE: tried on a real Mac on 2026-12-19 (MacBook Air, Apple M5, macOS 27.2): the plist was
+# written, launchd listed the job, and the app started minimized and answered on 127.0.0.1:8765.
+# Not checked: the start after logging out and in again (only the start at registration was seen).
 set -eu
 
 LABEL="com.yomiage-tagvoice.app"
