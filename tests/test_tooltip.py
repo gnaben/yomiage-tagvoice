@@ -13,7 +13,7 @@ from tkinter import ttk
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import app as appmod  # noqa: E402
+import yomiage_tagvoice as appmod  # noqa: E402
 import engine as eng  # noqa: E402
 import i18n  # noqa: E402
 import tooltip  # noqa: E402
@@ -24,7 +24,7 @@ class TipStringsTest(unittest.TestCase):
     """画面が無くても確かめられること。"""
 
     def test_every_tip_used_in_the_window_has_a_string_and_none_is_left_over(self):
-        with open(os.path.join(ROOT, "app.py"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "yomiage_tagvoice.py"), encoding="utf-8") as f:
             source = f.read()
         used = set(re.findall(r'"(tip\.[a-z_.]+)"', source))
         used |= {"tip.col." + c for c in ("time", "category", "source", "ip", "model", "voice", "gen_time",

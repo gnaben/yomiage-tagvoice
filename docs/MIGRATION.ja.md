@@ -21,7 +21,7 @@ English: [MIGRATION.md](MIGRATION.md)
 ### macOS
 
 ```sh
-cd /path/to/your/clone                       # app.py のあるフォルダ
+cd /path/to/your/clone                       # yomiage_tagvoice.py のあるフォルダ
 
 # 1. 前の LaunchAgent を登録していたら、消す
 launchctl unload ~/Library/LaunchAgents/com.ai-voice-speaker.app.plist 2>/dev/null
@@ -32,7 +32,7 @@ git remote set-url origin https://github.com/gnaben/yomiage-tagvoice.git
 git pull
 
 # 3. アプリが動いていたら終了し、起動し直す
-.venv/bin/python3 app.py
+.venv/bin/python3 yomiage_tagvoice.py
 #    ログイン時に新しい名前で起動するなら、こちら:
 sh install_launchagent.sh
 ```
@@ -42,7 +42,7 @@ sh install_launchagent.sh
 ### Windows
 
 ```powershell
-cd C:\path\to\your\clone                     # app.py のあるフォルダ
+cd C:\path\to\your\clone                     # yomiage_tagvoice.py のあるフォルダ
 
 # 1. 前のタスクを登録していたら、消す
 Unregister-ScheduledTask -TaskName AiVoiceSpeaker -Confirm:$false -ErrorAction SilentlyContinue

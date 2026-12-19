@@ -12,6 +12,8 @@ A small desktop app for Windows and macOS that speaks what your AI assistant say
 
 *▶ [Watch the demo (23 seconds, with sound)](docs/images/demo-en.mp4). It opens GitHub's player. An agent sends JSON over WebSocket: the app takes a message and speaks it, a command switches the "chat" tag off (the checkbox follows, and the next chat message stays silent), another command switches it back on, and at the end a tooltip appears over a control. It is shown in real time, not sped up: in this recording speech started 1.2 to 2.2 seconds after sending (that includes generating the voice), and a command showed in the window after about 0.1 second. The sender side is a mock-up of what was really sent; the app window and the voice are real, and everything shown is made-up sample data. Where no direct connection is possible, the [shared folder](#4-shared-folder-google-drive-and-the-like) route does the same job more slowly. There is also a [Japanese version](docs/images/demo.mp4).*
 
+**Updating from version 0.11.2 or earlier:** in version 0.12.0 the main program was renamed from `app.py` to `yomiage_tagvoice.py`, so that it can be told apart from other Python programs in a process list. If the app starts when you log on, register that again once: see [After updating from 0.11.2 or earlier](#after-updating-from-0112-or-earlier).
+
 This app was called **ai-voice-speaker** until version 0.3.0, and the old repository address redirects here. Nothing under the old name is read any more: if you set it up before the rename, follow [docs/MIGRATION.md](docs/MIGRATION.md) once.
 
 ![The main window: status and switches at the top, the tag filter, voice settings, the Irodori-TTS section, the Shared folder section, volume and buttons, and the history of spoken messages](docs/images/main-en.png)
@@ -30,7 +32,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.11.2`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.12.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -51,7 +53,7 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 copy fish.env.example fish.env
 notepad fish.env                    # paste your key after FISH_API_KEY=
-.venv\Scripts\pythonw.exe app.py
+.venv\Scripts\pythonw.exe yomiage_tagvoice.py
 ```
 
 On first start the app creates `settings.json` (including a random shared token) and the folders `queue\`, `done\`, `cache\` and `logs\`. All of these are in `.gitignore`.
@@ -84,7 +86,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp fish.env.example fish.env
 nano fish.env                       # paste your key after FISH_API_KEY=
-.venv/bin/python3 app.py
+.venv/bin/python3 yomiage_tagvoice.py
 ```
 
 To try it from the same Mac:
@@ -115,7 +117,7 @@ To start the app when you log in:
 sh install_launchagent.sh
 ```
 
-This writes `~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist`, pointing at the Python in `.venv` and at `app.py --minimized`, and loads it. The plist sets `PATH` to include the Homebrew folders, because programs started by `launchd` do not get your shell's `PATH`. Errors at startup go to `logs/launchagent.err.log`. To remove it:
+This writes `~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist`, pointing at the Python in `.venv` and at `yomiage_tagvoice.py --minimized`, and loads it. The plist sets `PATH` to include the Homebrew folders, because programs started by `launchd` do not get your shell's `PATH`. Errors at startup go to `logs/launchagent.err.log`. To remove it:
 
 ```sh
 launchctl unload ~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist
@@ -135,7 +137,7 @@ The key is only ever sent to `api.fish.audio` in the `Authorization` header. It 
 ### Choosing a voice and a model
 
 - **Voice**: a Fish Audio voice has an ID (the `reference_id`), the long hexadecimal string in the voice's page address. Pick a voice you have used before from the Voice (reference_id) drop-down, or paste a new ID there and press Apply. If the field is empty, no `reference_id` is sent and Fish Audio uses its default voice.
-- **Model** ([comparison of all models](docs/MODELS.md)): pick one from the Model drop-down or type any model name. The drop-down lists `drama-3`, `s3-pro`, `s2.1-pro`, `s3-pro-free` and `s2.1-pro-free`. Model names and prices change; check the [Fish Audio documentation](https://docs.fish.audio/) for what your account can use. To change the list, edit `MODEL_PRESETS` in `app.py`. The names starting with `irodori` in the drop-down are not Fish Audio models: they are made on this PC by [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional).
+- **Model** ([comparison of all models](docs/MODELS.md)): pick one from the Model drop-down or type any model name. The drop-down lists `drama-3`, `s3-pro`, `s2.1-pro`, `s3-pro-free` and `s2.1-pro-free`. Model names and prices change; check the [Fish Audio documentation](https://docs.fish.audio/) for what your account can use. To change the list, edit `MODEL_PRESETS` in `yomiage_tagvoice.py`. The names starting with `irodori` in the drop-down are not Fish Audio models: they are made on this PC by [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional).
 
 #### The voice list
 
@@ -325,7 +327,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.2"}
+ "version": "0.12.0"}
 ```
 
 | Field | Meaning |
@@ -470,7 +472,7 @@ Press **Write and speak…** to open a small window where you can type any text 
 ![The writing window: a text box, buttons that insert acting tags, buttons that wrap the selection, and tag and model drop-downs](docs/images/compose-en.png)
 
 - The text box takes several lines. Choose a tag and a model (pick from the drop-down or type a name), then press **Generate and play**, or Ctrl+Enter.
-- The **Acting tags** buttons insert a bracket tag such as `[cheerfully]` at the cursor. The buttons differ by language (`[明るく]` and so on in Japanese), because the tag is part of the text that is read. The **Wrap** buttons wrap the selected text in a pair such as `<soft>...</soft>`; with nothing selected they insert an empty pair and put the cursor inside. Change the buttons by editing `ACTING_TAGS` in `i18n.py` and `WRAP_TAGS` in `app.py`.
+- The **Acting tags** buttons insert a bracket tag such as `[cheerfully]` at the cursor. The buttons differ by language (`[明るく]` and so on in Japanese), because the tag is part of the text that is read. The **Wrap** buttons wrap the selected text in a pair such as `<soft>...</soft>`; with nothing selected they insert an empty pair and put the cursor inside. Change the buttons by editing `ACTING_TAGS` in `i18n.py` and `WRAP_TAGS` in `yomiage_tagvoice.py`.
 - Because you pressed the button yourself, the text is spoken even when speech is off or the tag is filtered out.
 - The result is kept in the history and the cache like any other message. Its route is shown as "In app", and you can replay it, replay it with another model or voice, or export it as MP3.
 - A model different from the one in the settings applies to that one message only. The voice is the one in the settings.
@@ -510,6 +512,30 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 
 This registers a Task Scheduler task named `YomiageTagvoice` that starts the app minimized when you log on. A second copy of the app exits immediately, so starting it twice is harmless. Closing the window quits the app; minimize it to keep it running.
 
+### After updating from 0.11.2 or earlier
+
+Until version 0.11.2 the main program was `app.py`. Since version 0.12.0 it is `yomiage_tagvoice.py`, and `app.py` no longer exists. A Task Scheduler task or LaunchAgent registered with an older version still points at `app.py`, so after updating **the app no longer starts at logon until you register it again**. Do this once. `settings.json` (including the token), `fish.env` and the history are not touched, and senders need no change.
+
+Windows:
+
+```powershell
+cd C:\path\to\yomiage-tagvoice
+git pull
+# close the app window if it is open, then:
+powershell -ExecutionPolicy Bypass -File .\install_task.ps1    # replaces the old task
+Start-ScheduledTask -TaskName YomiageTagvoice
+```
+
+macOS:
+
+```sh
+cd /path/to/yomiage-tagvoice
+git pull
+sh install_launchagent.sh        # rewrites the plist and restarts the app
+```
+
+If you never registered the app to start at logon, there is nothing to re-register: start it with `yomiage_tagvoice.py` instead of `app.py`. Change any shortcut or script of your own that starts `app.py` in the same way.
+
 ## Using it from an AI agent
 
 Any agent that can run a shell command or make an HTTP request can use this app: Claude Code, Codex, Antigravity, Cursor, Gemini CLI, Muse, or a script of your own.
@@ -538,7 +564,7 @@ Read this before you let another machine send to the app.
 
 | File | Role |
 |---|---|
-| `app.py` | Window, tag editor, writing window, single-instance check |
+| `yomiage_tagvoice.py` | Window, tag editor, writing window, single-instance check |
 | `i18n.py` | Every string shown in the window, in English and Japanese |
 | `tooltip.py` | The explanations shown when the mouse rests on a control |
 | `engine.py` | Queue, Fish Audio request, playback, settings, history |

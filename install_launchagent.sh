@@ -30,7 +30,7 @@ cat > "$PLIST" <<PLIST_END
     <key>ProgramArguments</key>
     <array>
         <string>$PYTHON</string>
-        <string>$APP_DIR/app.py</string>
+        <string>$APP_DIR/yomiage_tagvoice.py</string>
         <string>--minimized</string>
     </array>
     <key>WorkingDirectory</key>

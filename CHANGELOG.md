@@ -6,6 +6,16 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.12.0 (2026-12-19)
+
+The main program has a new file name. **Take care when updating** if the app starts when you log on.
+
+### Changed
+
+- **The main program is now `yomiage_tagvoice.py`** (it was `app.py`). In a process list such as Task Manager's command-line column, Activity Monitor or `ps`, the app is now recognizable by its name instead of looking like any other `app.py`. The app itself behaves as before.
+- **Take care when updating: register the start at logon again.** `app.py` no longer exists and nothing stands in for it. A Task Scheduler task or LaunchAgent registered with version 0.11.2 or earlier still points at `app.py`, so the app does not start at logon until you run `install_task.ps1` (Windows) or `install_launchagent.sh` (macOS) once more. The steps are in the README: [After updating from 0.11.2 or earlier](README.md#after-updating-from-0112-or-earlier). If you start the app by hand, or from a shortcut or script of your own, use `yomiage_tagvoice.py` there.
+- Unchanged: `settings.json` (including the token), `fish.env`, the history, the name of the task (`YomiageTagvoice`) and of the LaunchAgent (`com.yomiage-tagvoice.app`), `logs/app.log`, the port and the message format. Senders need no change.
+
 ## 0.11.2 (2026-12-19)
 
 A fix for the history on macOS, found while checking version 0.11.1 on a real Mac. Nothing needs to be done when updating.

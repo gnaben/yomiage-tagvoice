@@ -8,7 +8,7 @@ $pythonw = '.venv', 'venv' |
     ForEach-Object { Join-Path $PSScriptRoot "$_\Scripts\pythonw.exe" } |
     Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $pythonw) { $pythonw = (Get-Command pythonw.exe).Source }
-$app = Join-Path $PSScriptRoot 'app.py'
+$app = Join-Path $PSScriptRoot 'yomiage_tagvoice.py'
 $user = "$env:USERDOMAIN\$env:USERNAME"
 
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$app`" --minimized" -WorkingDirectory $PSScriptRoot

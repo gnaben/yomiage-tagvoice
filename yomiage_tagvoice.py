@@ -1,6 +1,6 @@
 """GUI 本体。
 
-起動: Windows は pythonw.exe app.py [--minimized]、macOS は python3 app.py [--minimized]
+起動: Windows は pythonw.exe yomiage_tagvoice.py [--minimized]、macOS は python3 yomiage_tagvoice.py [--minimized]
 画面の文字列は i18n.py にあり、言語は画面の Language で切り替える（再起動は要らない）。
 """
 import ctypes

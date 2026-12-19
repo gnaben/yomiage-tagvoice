@@ -24,7 +24,9 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 
 画面は英語と日本語を切り替えられます（既定は英語）。[言語](#言語) を見てください。この README では、日本語にしたときの表示で説明します。
 
-バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.11.2`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
+バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.12.0`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
+
+**バージョン 0.11.2 以前から更新する方へ:** バージョン 0.12.0 で、本体のファイル名を `app.py` から `yomiage_tagvoice.py` に変えました。プロセスの一覧で、ほかの Python のプログラムと見分けられるようにするためです。ログオン時に自動で起動している場合は、その登録を1回やり直してください。手順は [0.11.2 以前から更新したとき](#0112-以前から更新したとき) にあります。
 
 このアプリは、バージョン 0.3.0 までは **ai-voice-speaker** という名前でした。前のリポジトリのアドレスは、ここへ転送されます。前の名前の設定は、もう読みません。名前が変わる前にセットアップした場合は、[docs/MIGRATION.ja.md](docs/MIGRATION.ja.md) の手順を一度だけ行ってください。
 
@@ -51,7 +53,7 @@ python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 copy fish.env.example fish.env
 notepad fish.env                    # FISH_API_KEY= のあとにキーを貼る
-.venv\Scripts\pythonw.exe app.py
+.venv\Scripts\pythonw.exe yomiage_tagvoice.py
 ```
 
 初回の起動で、`settings.json`（ランダムな共有トークンを含む）と、`queue\`・`done\`・`cache\`・`logs\` の各フォルダが作られます。どれも `.gitignore` に入っています。
@@ -84,7 +86,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp fish.env.example fish.env
 nano fish.env                       # FISH_API_KEY= のあとにキーを貼る
-.venv/bin/python3 app.py
+.venv/bin/python3 yomiage_tagvoice.py
 ```
 
 同じ Mac から1件送って試せます。
@@ -115,7 +117,7 @@ Windows との違いは次のとおりです。
 sh install_launchagent.sh
 ```
 
-`~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist` を書き出して読み込みます。中身は、`.venv` の Python で `app.py --minimized` を起動する設定です。`launchd` から起動したプログラムにはシェルの `PATH` が渡らないので、plist の中で Homebrew のフォルダを `PATH` に入れています。起動時のエラーは `logs/launchagent.err.log` に出ます。やめるときは次のとおりです。
+`~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist` を書き出して読み込みます。中身は、`.venv` の Python で `yomiage_tagvoice.py --minimized` を起動する設定です。`launchd` から起動したプログラムにはシェルの `PATH` が渡らないので、plist の中で Homebrew のフォルダを `PATH` に入れています。起動時のエラーは `logs/launchagent.err.log` に出ます。やめるときは次のとおりです。
 
 ```sh
 launchctl unload ~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist
@@ -135,7 +137,7 @@ rm ~/Library/LaunchAgents/com.yomiage-tagvoice.app.plist
 ### 声とモデルを選ぶ
 
 - **声**: Fish Audio の声には ID（`reference_id`）があります。声のページのアドレスに入っている、長い16進の文字列です。画面の「声 (reference_id)」のプルダウンで前に使った声を選ぶか、新しい ID を貼って「適用」を押します。空のままなら `reference_id` を送らず、Fish Audio の既定の声になります。
-- **モデル**（[全モデルの比較](docs/MODELS.ja.md)）: 「モデル」のプルダウンから選ぶか、モデル名を直接書きます。候補は `drama-3`、`s3-pro`、`s2.1-pro`、`s3-pro-free`、`s2.1-pro-free` です。モデル名と料金は変わるので、使えるものは [Fish Audio のドキュメント](https://docs.fish.audio/)で確かめてください。候補を変えるときは `app.py` の `MODEL_PRESETS` を書き換えます。プルダウンにある `irodori` で始まる名前は Fish Audio のモデルではなく、この PC の中の [Irodori-TTS](#irodori-ttsこの-pc-の中で音声を作る任意) で作るものです。
+- **モデル**（[全モデルの比較](docs/MODELS.ja.md)）: 「モデル」のプルダウンから選ぶか、モデル名を直接書きます。候補は `drama-3`、`s3-pro`、`s2.1-pro`、`s3-pro-free`、`s2.1-pro-free` です。モデル名と料金は変わるので、使えるものは [Fish Audio のドキュメント](https://docs.fish.audio/)で確かめてください。候補を変えるときは `yomiage_tagvoice.py` の `MODEL_PRESETS` を書き換えます。プルダウンにある `irodori` で始まる名前は Fish Audio のモデルではなく、この PC の中の [Irodori-TTS](#irodori-ttsこの-pc-の中で音声を作る任意) で作るものです。
 
 #### 声のリスト
 
@@ -325,7 +327,7 @@ echo '{"text": "こんにちは", "category": "chat"}' | ssh windows-pc 'python 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.11.2"}
+ "version": "0.12.0"}
 ```
 
 | 項目 | 意味 |
@@ -470,7 +472,7 @@ HTTP では、アプリがしたことを表示します（`done set_volume valu
 - 文章は複数行で書けます。カテゴリとモデル（プルダウンから選ぶか、直接書く）を選んで「生成して再生」を押します。Ctrl+Enter でも同じです。
 - 「演技タグ」のボタンは、`[明るく]` などをカーソルの位置に入れます。ボタンは言語ごとに別で、英語のときは `[cheerfully]` などになります（タグは読み上げる文章の一部なので）。
 - 「囲む」のボタンは、選んだ範囲を `<soft>…</soft>` などで囲みます。何も選んでいなければ、空の対を入れて間にカーソルを置きます。
-- ボタンの中身は、`i18n.py` の `ACTING_TAGS` と `app.py` の `WRAP_TAGS` で変えられます。
+- ボタンの中身は、`i18n.py` の `ACTING_TAGS` と `yomiage_tagvoice.py` の `WRAP_TAGS` で変えられます。
 - 自分で押して鳴らすものなので、発話が OFF でも、そのカテゴリをフィルタで外していても鳴ります。
 - 生成したものは履歴とキャッシュに残ります。履歴の経路は「アプリ内」と出て、再再生、モデルや声を変えて再生、MP3 書き出しもできます。
 - モデルを設定と違うものにしたときは、その1回だけの指定です（設定は変わりません）。声は設定のものを使います。
@@ -510,6 +512,30 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 
 タスクスケジューラに `YomiageTagvoice` というタスクを登録し、ログオン時に最小化で起動します。2つ目のアプリはすぐ終了するので、二重に起動しても害はありません。ウィンドウを閉じるとアプリは終了します。動かし続けるなら最小化してください。
 
+### 0.11.2 以前から更新したとき
+
+バージョン 0.11.2 までは、本体のファイルは `app.py` でした。バージョン 0.12.0 からは `yomiage_tagvoice.py` で、`app.py` はもうありません。前のバージョンで登録したタスクスケジューラのタスクや LaunchAgent は `app.py` を指したままなので、更新したあとは、**登録し直すまでログオン時に起動しなくなります**。次の作業を1回行ってください。`settings.json`（トークンを含む）、`fish.env`、履歴はそのまま残ります。送り手の側は何も変えなくてかまいません。
+
+Windows:
+
+```powershell
+cd C:\path\to\yomiage-tagvoice
+git pull
+# アプリのウィンドウが開いていれば閉じてから:
+powershell -ExecutionPolicy Bypass -File .\install_task.ps1    # 前のタスクを置き換える
+Start-ScheduledTask -TaskName YomiageTagvoice
+```
+
+macOS:
+
+```sh
+cd /path/to/yomiage-tagvoice
+git pull
+sh install_launchagent.sh        # plist を書き直して、アプリを起動し直す
+```
+
+ログオン時の起動を登録していない場合、登録し直すものはありません。起動するときに、`app.py` の代わりに `yomiage_tagvoice.py` を指定してください。`app.py` を起動する自作のショートカットやスクリプトがあれば、同じように書き換えます。
+
 ## AI エージェントから使う
 
 シェルのコマンドを実行できるか、HTTP のリクエストを送れるエージェントなら、どれでも使えます。Claude Code、Codex、Antigravity、Cursor、Gemini CLI、Muse、自作のスクリプトなどです。
@@ -538,7 +564,7 @@ powershell -ExecutionPolicy Bypass -File .\install_task.ps1
 
 | ファイル | 役割 |
 |---|---|
-| `app.py` | 画面、タグの編集、文章を作って再生する窓、二重起動の防止 |
+| `yomiage_tagvoice.py` | 画面、タグの編集、文章を作って再生する窓、二重起動の防止 |
 | `i18n.py` | 画面に出す文字列（日本語と英語） |
 | `tooltip.py` | 部品にマウスを載せたときに出す説明 |
 | `engine.py` | キュー、Fish Audio への要求、再生、設定、履歴 |

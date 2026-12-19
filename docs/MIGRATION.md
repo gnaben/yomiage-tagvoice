@@ -21,7 +21,7 @@ What did **not** change: `settings.json` (including the token), `fish.env`, the 
 ### macOS
 
 ```sh
-cd /path/to/your/clone                       # the folder that contains app.py
+cd /path/to/your/clone                       # the folder that contains yomiage_tagvoice.py
 
 # 1. Remove the old LaunchAgent, if you had registered one
 launchctl unload ~/Library/LaunchAgents/com.ai-voice-speaker.app.plist 2>/dev/null
@@ -32,7 +32,7 @@ git remote set-url origin https://github.com/gnaben/yomiage-tagvoice.git
 git pull
 
 # 3. Quit the app if it is running, then start it again
-.venv/bin/python3 app.py
+.venv/bin/python3 yomiage_tagvoice.py
 #    or, to start it at login under the new name:
 sh install_launchagent.sh
 ```
@@ -42,7 +42,7 @@ Renaming the folder itself is optional. If you do rename it, run `sh install_lau
 ### Windows
 
 ```powershell
-cd C:\path\to\your\clone                     # the folder that contains app.py
+cd C:\path\to\your\clone                     # the folder that contains yomiage_tagvoice.py
 
 # 1. Remove the old task, if you had registered one
 Unregister-ScheduledTask -TaskName AiVoiceSpeaker -Confirm:$false -ErrorAction SilentlyContinue

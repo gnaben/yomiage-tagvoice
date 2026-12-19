@@ -17,7 +17,7 @@ import aiohttp
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import app as appmod  # noqa: E402
+import yomiage_tagvoice as appmod  # noqa: E402
 import commands  # noqa: E402
 import engine as eng  # noqa: E402
 import i18n  # noqa: E402
