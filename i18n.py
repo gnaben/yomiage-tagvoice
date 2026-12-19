@@ -42,6 +42,13 @@ STRINGS = {
     "model_note.irodori_int8": {"ja": "ローカル・int8 量子化・省VRAM", "en": "local, int8, low VRAM"},
     "model_note.irodori_mf_int8": {"ja": "ローカル・MeanFlow int8・省VRAM・速い",
                                    "en": "local, MeanFlow int8, low VRAM, fast"},
+    # macOS（irodori-cpu）では、同じ名前が irodori-cpu のモデルになる
+    "model_note.irodori.cpu": {"ja": "ローカル・v5-Small・遅い", "en": "local, v5-Small, slow"},
+    "model_note.irodori_pdd4.cpu": {"ja": "ローカル・蒸留4ステップ・速い", "en": "local, distilled 4-step, fast"},
+    "model_note.irodori_pdd2.cpu": {"ja": "ローカル・蒸留2ステップ・最速", "en": "local, distilled 2-step, fastest"},
+    "model_note.irodori_int8.cpu": {"ja": "ローカル・irodori と同じ", "en": "local, same as irodori"},
+    "model_note.irodori_mf_int8.cpu": {"ja": "ローカル・MeanFlow・速い・おすすめ",
+                                       "en": "local, MeanFlow, fast, recommended"},
     "note.irodori_unavailable": {
         "ja": "適用しました（Irodori-TTS がまだ使えません。下の Irodori-TTS の欄を確認してください）",
         "en": "Applied (Irodori-TTS is not ready yet: check the Irodori-TTS section below)",
@@ -123,9 +130,16 @@ STRINGS = {
                                       "en": "No virtual environment (.venv) in the folder"},
     "irodori.status.missing_worker": {"ja": "irodori_worker.py がアプリのフォルダにありません",
                                       "en": "irodori_worker.py is missing from the app folder"},
+    "irodori.status.cpu_unset": {"ja": "未設定（irodori-cpu が見つかりません。入れるか、場所を選んでください）",
+                                 "en": "Not set up (irodori-cpu was not found: install it or choose it)"},
+    "irodori.status.cpu_missing_bin": {"ja": "選んだ irodori-cpu が見つかりません",
+                                       "en": "The chosen irodori-cpu was not found"},
     "irodori.status.unloaded": {"ja": "未ロード", "en": "Not loaded"},
     "irodori.status.loading": {"ja": "ロード中（{model}）", "en": "Loading ({model})"},
     "irodori.status.resident": {"ja": "常駐中（{model}）", "en": "Loaded ({model})"},
+    # 常駐中の大きさ（測れたときだけ、状態の後ろに付く）
+    "irodori.size.vram": {"ja": "・VRAM 約{gib} GiB", "en": ", about {gib} GiB of VRAM"},
+    "irodori.size.memory": {"ja": "・メモリ 約{gib} GiB", "en": ", about {gib} GiB of memory"},
     "irodori.keep": {"ja": "常駐時間", "en": "Keep loaded"},
     "irodori.keep.never": {"ja": "常駐しない", "en": "Don't keep"},
     "irodori.keep.min": {"ja": "{n}分", "en": "{n} min"},
@@ -133,7 +147,12 @@ STRINGS = {
     "irodori.release": {"ja": "解放", "en": "Release"},
     "irodori.error": {"ja": "直前の失敗: {error}", "en": "Last failure: {error}"},
     "irodori.dir": {"ja": "Irodori-TTS の場所", "en": "Irodori-TTS folder"},
+    "irodori.dir.cpu": {"ja": "irodori-cpu の場所", "en": "irodori-cpu program"},
+    "irodori.auto_bin": {"ja": "{path}（自動）", "en": "{path} (found automatically)"},
+    "irodori.choose_bin_title": {"ja": "irodori-cpu の実行ファイルを選ぶ", "en": "Choose the irodori-cpu program"},
     "irodori.ref": {"ja": "参照音声", "en": "Reference audio"},
+    "irodori.ref.cpu": {"ja": "声のファイル", "en": "Voice file"},
+    "irodori.voice_files": {"ja": "voice file と WAVE", "en": "Voice files and WAVE"},
     "irodori.choose": {"ja": "選ぶ…", "en": "Choose…"},
     "irodori.choose_dir_title": {"ja": "Irodori-TTS を置いたフォルダを選ぶ",
                                  "en": "Choose the folder where Irodori-TTS is installed"},
@@ -144,9 +163,12 @@ STRINGS = {
     "irodori.no_ref": {"ja": "（なし: モデル任せの声）", "en": "(none: the model picks the voice)"},
     "tip.irodori.status": {
         "ja": "Irodori-TTS のモデルが、いま GPU のメモリ（VRAM）に載っているか。起動時は載せず、irodori 系のモデルで"
-              "初めて生成するときにロードします（十数秒）。載せておくのは1パターンだけで、別のパターンが来たら載せ替えます。",
+              "初めて生成するときにロードします（十数秒）。載せておくのは1パターンだけで、別のパターンが来たら載せ替えます。"
+              "常駐中は、モデルが確保している VRAM の大きさも出ます（ロードの直後と生成のたびに更新。測れないときは出ません）。",
         "en": "Whether an Irodori-TTS model is in GPU memory (VRAM) now. Nothing is loaded at startup; the model is loaded "
-              "the first time an irodori model is used (ten-odd seconds). Only one pattern is kept: another one replaces it.",
+              "the first time an irodori model is used (ten-odd seconds). Only one pattern is kept: another one replaces it. "
+              "While loaded, the VRAM the model holds is shown too (updated after loading and after each generation; "
+              "left out when it cannot be measured).",
     },
     "tip.irodori.keep": {
         "ja": "最後の生成からこの時間使われなければ、モデルを VRAM から自動で降ろします。「常駐しない」は毎回ロードして"
@@ -172,6 +194,46 @@ STRINGS = {
         "en": "The reference audio file that gives Irodori-TTS its voice (a wav or similar, a few seconds to about 30). "
               "Used from the next message on. With an irodori model, the Voice (reference_id) above and the voice "
               "named in a message are not used.",
+    },
+    # macOS（irodori-cpu）の説明
+    "tip.irodori.status.cpu": {
+        "ja": "irodori-cpu のモデルが、いまメモリに載っているか。起動時は載せず、irodori 系のモデルで初めて生成するときに"
+              "ロードします（モデルが手元にあれば1秒ほど。無ければ、最初にダウンロードします）。"
+              "載せておくのは1モデルだけで、別のモデルが来たら載せ替えます。"
+              "常駐中は、irodori-cpu が使っているメモリの大きさも出ます（10秒ほどごとに更新。測れないときは出ません）。",
+        "en": "Whether an irodori-cpu model is in memory now. Nothing is loaded at startup; the model is loaded the first "
+              "time an irodori model is used (about a second when the model is already on this Mac; otherwise it is "
+              "downloaded first). Only one model is kept: another one replaces it. While loaded, the memory irodori-cpu "
+              "uses is shown too (updated about every 10 seconds; left out when it cannot be measured).",
+    },
+    "tip.irodori.keep.cpu": {
+        "ja": "最後の生成からこの時間使われなければ、モデルをメモリから自動で降ろします（載っている間は 1.8 GiB ほど使います）。"
+              "「常駐しない」は毎回ロードして終わったら降ろし、「ずっと」は降ろしません。変えるとすぐ効きます。既定は10分。",
+        "en": "The model is unloaded from memory when it has not been used for this long since the last generation "
+              "(it takes about 1.8 GiB while loaded). 'Don't keep' loads it for every message and unloads it afterwards; "
+              "'Always' never unloads it. A change takes effect at once. The default is 10 minutes.",
+    },
+    "tip.irodori.release.cpu": {
+        "ja": "常駐中のモデルを今すぐ降ろして、メモリを空けます。次に irodori 系で生成するときに、またロードします。"
+              "生成の途中で押すと、その1件は失敗になります。",
+        "en": "Unload the model now and free the memory. It is loaded again the next time an irodori model is used. "
+              "Pressing this during a generation makes that one message fail.",
+    },
+    "tip.irodori.dir.cpu": {
+        "ja": "irodori-cpu の実行ファイル。選ばなければ、PATH と ~/.local/bin から探します。"
+              "入っていなくても、Fish Audio のモデルは今までどおり使えます。",
+        "en": "The irodori-cpu program. When none is chosen, the app looks in PATH and in ~/.local/bin. "
+              "Fish Audio models work as before even when it is not installed.",
+    },
+    "tip.irodori.ref.cpu": {
+        "ja": "irodori-cpu の声にするファイル。irodori-cpu voice で作った voice file（.voice.gguf）か、"
+              "参照音声の WAVE（120秒まで。初めて使うときに voice file を作ります）。次の生成から使います。"
+              "選ばないと声はモデル任せで、文ごとに声が変わることがあります。"
+              "irodori 系のモデルでは、上の「声 (reference_id)」やメッセージの voice は使いません。",
+        "en": "The file that gives irodori-cpu its voice: a voice file made by irodori-cpu voice (.voice.gguf), or a WAVE "
+              "recording (up to 120 s; a voice file is made from it on first use). Used from the next message on. "
+              "With none, the model picks the voice, which can change from sentence to sentence. With an irodori model, "
+              "the Voice (reference_id) above and the voice named in a message are not used.",
     },
     # ---- サーバーの状態 ----
     "ws.disabled": {"ja": "サーバー: 無効", "en": "Server: off"},

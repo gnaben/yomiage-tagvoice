@@ -8,9 +8,13 @@
 返事は標準出力に JSON を1行ずつ。ライブラリの出力は標準エラー（アプリが logs/ に書く）に回す。
 
     起動直後: {"event": "started", "pid": 本体の PID}
-    ロード後: {"event": "ready", "load_sec": 13.92}   か   {"event": "error", "error": "..."}
+    ロード後: {"event": "ready", "load_sec": 13.92, "vram_bytes": 3435973836}   か   {"event": "error", "error": "..."}
     依頼:    {"id": 1, "texts": ["文1", "文2"], "caption": "…", "ref_wav": "…", "out": "….wav"}
-    返事:    {"id": 1, "ok": true, "gen_sec": 0.29, "audio_sec": 4.2}   か   {"id": 1, "ok": false, "error": "..."}
+    返事:    {"id": 1, "ok": true, "gen_sec": 0.29, "audio_sec": 4.2, "vram_bytes": 3435973836}
+             か   {"id": 1, "ok": false, "error": "..."}
+
+vram_bytes は、このプロセスの PyTorch が GPU に確保しているメモリ（torch.cuda.memory_reserved）。
+分からなければ null。
 
 標準入力が閉じたら（アプリが解放した）終わる。アプリのプロセスがいなくなったときは、
 ロードや合成の途中でもすぐ終わる。
@@ -97,6 +101,21 @@ def load(checkpoint, pdd_steps, precision):
         model_precision=precision, codec_precision=precision))
 
 
+def vram_bytes():
+    """このプロセスの PyTorch が GPU に確保しているメモリ（バイト）。分からなければ None。
+
+    モデルの重みと、PyTorch が使い回すために手放さずにいる分を含む。CUDA 自体が使う分（数百 MiB）は
+    含まないので、nvidia-smi で見える増え方よりは少ない。
+    """
+    try:
+        import torch
+
+        value = int(torch.cuda.memory_reserved())
+    except Exception:
+        return None
+    return value if value > 0 else None
+
+
 def synthesize(tts, request):
     """依頼の文を順に合成し、間に短い無音を挟んでつなげて、wav に保存する。音声の秒数を返す。"""
     import torch
@@ -152,7 +171,7 @@ def main():
         traceback.print_exc()
         send({"event": "error", "error": f"{type(e).__name__}: {e}"[:500]})
         return 1
-    send({"event": "ready", "load_sec": round(time.time() - t0, 2)})
+    send({"event": "ready", "load_sec": round(time.time() - t0, 2), "vram_bytes": vram_bytes()})
 
     # 依頼を読むのは、この本線だけ。Windows では、別スレッドが標準入力を読んで待っている間、
     # ライブラリの読み込みが止まってしまうため（標準のハンドルに触る処理が待たされる）。
@@ -163,7 +182,7 @@ def main():
             t0 = time.time()
             audio_sec = synthesize(tts, request)
             send({"id": request["id"], "ok": True, "gen_sec": round(time.time() - t0, 2),
-                  "audio_sec": round(audio_sec, 2)})
+                  "audio_sec": round(audio_sec, 2), "vram_bytes": vram_bytes()})
         except Exception as e:
             traceback.print_exc()
             send({"id": request.get("id") if isinstance(request, dict) else None, "ok": False,

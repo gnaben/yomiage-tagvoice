@@ -38,7 +38,9 @@ if "FAIL-LOAD" in args[args.index("--repo") + 1]:
     print(json.dumps({"event": "error", "error": "RuntimeError: no GPU"}), flush=True)
     sys.exit(1)
 print("noise from a library", flush=True)
-print(json.dumps({"event": "ready", "load_sec": 0.01}), flush=True)
+# 本物は、PyTorch が GPU に確保しているメモリを知らせる。no-vram があれば、知らせない古いワーカーのふり
+sizes = not os.path.exists(os.path.join(here, "no-vram"))
+print(json.dumps(dict({"event": "ready", "load_sec": 0.01}, **({"vram_bytes": 3 * 2 ** 30} if sizes else {}))), flush=True)
 for line in sys.stdin:
     req = json.loads(line)
     if "CRASH" in req["texts"][0]:
@@ -48,7 +50,8 @@ for line in sys.stdin:
         continue
     with open(req["out"], "w", encoding="utf-8") as f:
         json.dump(req, f)
-    print(json.dumps({"id": req["id"], "ok": True, "gen_sec": 0.01, "audio_sec": 1.0}), flush=True)
+    print(json.dumps(dict({"id": req["id"], "ok": True, "gen_sec": 0.01, "audio_sec": 1.0},
+                          **({"vram_bytes": 3435973836} if sizes else {}))), flush=True)
 '''
 
 
@@ -186,6 +189,57 @@ class ManagerCase(unittest.TestCase):
 
     def say(self, model="irodori-pdd4", text="こんにちは"):
         return self.manager.synthesize(model, [text], "読み方", self.out)
+
+
+class ResidentSizeTest(ManagerCase):
+    """常駐中のモデルの大きさ（推論プロセスが知らせてくる VRAM）。"""
+
+    def test_size_is_known_only_while_resident(self):
+        self.assertIsNone(self.manager.resident_size())
+        seen = []
+        self.manager._on_change = lambda: seen.append((self.manager.status()[0], self.manager.resident_size()))
+        self.say()
+        # ロードの直後の値が出て、生成のあとに新しい値に変わる
+        self.assertIn(("resident", {"bytes": 3 * 2 ** 30, "kind": "vram"}), seen)
+        self.assertEqual(self.manager.resident_size(), {"bytes": 3435973836, "kind": "vram"})
+        self.assertEqual(irodori.gib(3435973836), "3.20")
+        self.manager.release()
+        self.assertIsNone(self.manager.resident_size())
+
+    def test_a_worker_that_does_not_report_gives_no_number(self):
+        open(os.path.join(self.tmp.name, "no-vram"), "w").close()
+        self.say()
+        self.assertEqual(self.manager.status()[0], "resident")
+        self.assertIsNone(self.manager.resident_size())  # 分からないときは、数字を作らない
+
+    def test_only_real_sizes_are_accepted(self):
+        for value, expected in ((3435973836, 3435973836), (1.5e9, 1500000000), (0, None), (-5, None),
+                                (None, None), ("3.2", None), (True, None)):
+            self.assertEqual(irodori.clean_bytes(value), expected, value)
+        self.assertEqual((irodori.gib(2 ** 30), irodori.gib(1932735283)), ("1.00", "1.80"))
+
+    def test_the_worker_reads_its_own_vram_from_torch(self):
+        import irodori_worker
+
+        class Cuda:
+            reserved = 3435973836
+
+            @classmethod
+            def memory_reserved(cls):
+                if cls.reserved is None:
+                    raise RuntimeError("no CUDA")
+                return cls.reserved
+
+        fake = mock.Mock()
+        fake.cuda = Cuda
+        with mock.patch.dict(sys.modules, {"torch": fake}):
+            self.assertEqual(irodori_worker.vram_bytes(), 3435973836)
+            Cuda.reserved = 0
+            self.assertIsNone(irodori_worker.vram_bytes())
+            Cuda.reserved = None
+            self.assertIsNone(irodori_worker.vram_bytes())
+        with mock.patch.dict(sys.modules, {"torch": None}):  # torch が無い
+            self.assertIsNone(irodori_worker.vram_bytes())
 
 
 class ManagerTest(ManagerCase):
@@ -765,6 +819,33 @@ class WindowTest(unittest.TestCase):
         self.problem = None
         self.app.on_voice_apply()
         self.assertEqual(self.app.voice_note.cget("text"), i18n.t("note.applied"))
+
+    def test_resident_size_is_appended_to_the_state_line_and_to_get_status(self):
+        self.local.status = lambda: ("resident", "irodori-mf-int8")
+        self.problem = None
+        self.local.resident_size = lambda: None
+        self.app.show_irodori()
+        plain = i18n.t("irodori.status.resident", model="irodori-mf-int8")
+        self.assertEqual(self.app.irodori_status.get(), plain)  # 測れないときは、何も足さない
+        self.assertEqual(self.engine.status()["irodori"], {"state": "resident", "pattern": "irodori-mf-int8"})
+        self.local.resident_size = lambda: {"bytes": 3435973836, "kind": "vram"}
+        for lang, words in (("ja", "・VRAM 約3.20 GiB"), ("en", ", about 3.20 GiB of VRAM")):
+            self.engine.update_settings(language=lang)
+            self.app.show_irodori()
+            self.assertEqual(self.app.irodori_status.get(),
+                             i18n.t("irodori.status.resident", model="irodori-mf-int8") + words)
+        self.assertEqual(self.engine.status()["irodori"], {
+            "state": "resident", "pattern": "irodori-mf-int8", "resident_gib": 3.2, "resident_kind": "vram"})
+        self.local.resident_size = lambda: {"bytes": 1932735283, "kind": "memory"}
+        self.app.show_irodori()
+        self.assertTrue(self.app.irodori_status.get().endswith(", about 1.80 GiB of memory"))
+        self.assertEqual(self.engine.status()["irodori"]["resident_gib"], 1.8)
+        self.local.status = lambda: ("unloaded", None)  # 降ろしたら消える
+        self.app.show_irodori()
+        self.assertEqual(self.app.irodori_status.get(), i18n.t("irodori.status.unloaded"))
+        for kind in ("vram", "memory"):
+            for lang in i18n.LANGUAGES:
+                self.assertIn("{gib}", i18n.STRINGS["irodori.size." + kind][lang])
 
     def test_voice_column_shows_the_reference_file_name(self):
         row = {"model": "irodori-pdd4", "reference_id": "my-voice.wav"}

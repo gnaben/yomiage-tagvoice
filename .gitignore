@@ -13,6 +13,8 @@ shared_seen.json.tmp
 queue/
 done/
 cache/
+irodori-voices/
+*.gguf
 logs/
 *.part
 *.opus

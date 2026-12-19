@@ -2,7 +2,7 @@
 
 日本語版: [MODELS.ja.md](MODELS.ja.md)
 
-Every model name that yomiage-tagvoice handles, side by side: the Fish Audio models (made in the cloud) and the Irodori-TTS models (made on this PC). How to set either up is in the [README](../README.md).
+Every model name that yomiage-tagvoice handles, side by side: the Fish Audio models (made in the cloud) and the Irodori models (made on this PC: by Irodori-TTS on a GPU on Windows, by irodori-cpu on the CPU on macOS). How to set either up is in the [README](../README.md).
 
 ## Which one to use
 
@@ -12,9 +12,13 @@ Every model name that yomiage-tagvoice handles, side by side: the Fish Audio mod
 | The best quality from Irodori-TTS | `irodori` | The original model with the full 40 steps. Slowest: 1.14 s per line |
 | The fastest answer | `irodori-pdd2`, or `irodori-pdd4` | 0.30 s and 0.36 s per line, once loaded. They need 5 to 6 GiB of VRAM |
 | Low VRAM without a third-party checkpoint | `irodori-int8` | The official int8 release: 3.20 GiB, but 40 steps, so 1.38 s per line |
+| A Mac | `irodori-mf-int8`, kept loaded, with a voice file | Made by irodori-cpu on the CPU: 0.65 to 0.70 s per line and about 1.80 GiB of memory. See [On macOS](#on-macos-irodori-cpu) |
+| A Mac, and the fastest answer for short lines | `irodori-pdd2` | 0.55 to 0.57 s per line. irodori-cpu's README says it sounds a little less natural |
 | No GPU, no setup, or English and other languages | Fish Audio (`drama-3`, `s3-pro-free`, …) | Nothing runs on this PC. Needs a network connection and an API key; paid models are billed |
 
-Rules that hold for all Irodori-TTS models:
+The first four rows are for Windows with a CUDA GPU. On a Mac the same names run other models, all of them in about 1.8 GiB of memory, so the choice is only about speed: start with `irodori-mf-int8`, and avoid `irodori` and `irodori-int8` (the same model there, 4.41 to 4.69 s per line) unless you want the original model.
+
+Rules that hold for all Irodori-TTS models (the load times are those of Windows; on macOS a start takes 0.94 to 1.04 seconds and the memory is RAM, not VRAM):
 
 - **Only one model is in VRAM at any time.** A message for another Irodori-TTS model unloads the current one first; the new one is loaded only after the old model's process is confirmed gone. Switching therefore costs a full load (12.05 to 17.33 seconds) each time, so choose one model for everyday use rather than mixing them message by message.
 - **Nothing is loaded at startup.** The first Irodori-TTS message loads the model, and takes that much longer.
@@ -22,7 +26,7 @@ Rules that hold for all Irodori-TTS models:
 - **Release** unloads the model at once, for example just before starting a game. The next Irodori-TTS message loads it again.
 - Fish Audio models use no VRAM and are not affected by any of this.
 
-## Irodori-TTS models (made on this PC)
+## Irodori-TTS models (made on this PC, Windows)
 
 | Model name | Method | Resident VRAM | First load | Generation | Quality tendency | Emotion / style caption | Source | Suited to |
 |---|---|---|---|---|---|---|---|---|
@@ -66,6 +70,64 @@ The conditions in short:
 - **Generation**: the median of five generations of the line with the model already loaded, as timed by the app (sending the request to the model's process, synthesis, and writing the wav file). The very first generation after a load takes about 1 second longer. The Gen. time column of the history is longer still: it also counts waiting in the queue, the load if there was one, and converting the audio.
 - **Quality and emotion columns are expectations, not measurements.** They follow from how each model is made (number of steps, distillation, quantization). Nobody compared the audio by ear for this table: listen for yourself before settling on one.
 - Not offered, so not measured: the MeanFlow model without quantization (Aratako/Irodori-TTS-v5-Small-MF). As an estimate only, it should need about as much VRAM as the other BF16 models (5 to 6 GiB) at about the speed of `irodori-mf-int8`.
+
+## On macOS: irodori-cpu
+
+On a Mac the five Irodori model names are made by [irodori-cpu](https://github.com/nyosegawa/irodori-cpu) on the CPU, not by Irodori-TTS on a GPU. The names stay the same so that senders need no change; what runs behind each name is different. Setup is in the [README](../README.md#on-macos-irodori-cpu).
+
+| Model name | irodori-cpu model | Method | Memory while loaded | Start | Generation | Quality tendency | Emotion / instructions | Suited to |
+|---|---|---|---|---|---|---|---|---|
+| `irodori-mf-int8` | `irodori-tts-v5-mf` | MeanFlow, int8 | 1.80 GiB | 1.04 s | 0.65 to 0.70 s | Not evaluated here. The model irodori-cpu's README recommends for ordinary use | Takes the instructions. How strongly it follows was not evaluated | Everyday use on a Mac |
+| `irodori-pdd4` | `irodori-tts-v5-pdd4` | Distilled (PDD), 4 steps, int8 | 1.82 GiB | 0.94 s | 0.66 to 0.70 s | Not evaluated here | Takes the instructions. Not evaluated | An alternative to `irodori-mf-int8` at the same speed |
+| `irodori-pdd2` | `irodori-tts-v5-pdd2` | Distilled (PDD), 2 steps, int8 | 1.81 GiB | 0.95 s | 0.55 to 0.57 s | Not evaluated here. irodori-cpu's README says it sounds a little less natural than the others | Takes the instructions. Not evaluated | The fastest answers, for short lines |
+| `irodori` | `irodori-tts-v5` | v5-Small (the original model), int8 | 1.85 GiB | 0.96 s | 4.41 to 4.69 s | Not evaluated here. The original model with its full number of steps | Takes the instructions. Not evaluated | When you want the original model and can wait |
+| `irodori-int8` | `irodori-tts-v5` | The same as `irodori` | 1.85 GiB | 0.96 s | 4.41 to 4.69 s | The same as `irodori` | The same as `irodori` | Nothing of its own: it exists so that a name used on Windows also works on a Mac |
+
+How the names are mapped, and why two of them meet:
+
+- irodori-cpu has four models (v5-Small, MeanFlow, PDD 4-step, PDD 2-step) and computes all of them in int8 by default. It reads its own model files (GGUF, Q8_0), not the checkpoints the Windows route loads.
+- So the quantization that separates `irodori` from `irodori-int8` on Windows does not exist here: both run `irodori-tts-v5`. Use `irodori`.
+- `irodori-mf-int8` runs `irodori-tts-v5-mf`, the MeanFlow model. On a Mac it does not use the third-party checkpoint named in the Windows table.
+- Switching between two names costs a restart of irodori-cpu (0.94 to 1.04 seconds), even between `irodori` and `irodori-int8`.
+
+Only one model is loaded at a time, nothing is loaded at startup, and Keep loaded and Release work as on Windows; what they free is memory (RAM), about 1.8 GiB, instead of VRAM.
+
+### Measurement environment (macOS)
+
+| Item | Value |
+|---|---|
+| Mac | MacBook Air, Apple M5, 24 GB of memory |
+| OS | macOS 27.2 |
+| irodori-cpu | v0.2.0, with its default settings (int8) |
+| Model files | GGUF, Q8_0 (the ones irodori-cpu fetches by name) |
+| Date | 2026-12-19 |
+
+The conditions in short:
+
+- The line is one 45-character Japanese sentence that becomes 9.32 seconds of audio.
+- Generation is the range seen with the model already loaded in `irodori-cpu serve`, the same mode the app uses.
+- Memory is the resident size (RSS) of the irodori-cpu process with the model loaded.
+- Start is the time `irodori-cpu serve` took to come up with the model file already on the Mac: 0.94 to 1.04 seconds. The first use of a model also downloads it.
+- **These are measurements of irodori-cpu by itself, not through the app.** The Gen. time column of the app's history will be longer: it also counts waiting in the queue, the start if there was one, and converting the audio. Through the app, each of these was seen once on the same Mac on 2026-12-19: `irodori-mf-int8` loaded in 0.93 s and generated in 0.59 s (1.65 s in the history); a second message with the model loaded was generated in 0.43 s (0.83 s in the history); after a switch, `irodori-pdd2` loaded in 0.55 s and generated in 0.40 s (1.14 s in the history). Those were other lines than the one in the table, run once each, so they are not comparable with the table.
+- The quality and emotion columns were not evaluated by ear. Where a tendency is given, it is what irodori-cpu's own README says.
+- **The size the app shows after the state** is the same RSS as the memory column here, read by the app with `ps`. On Windows it is measured differently: the app shows only the VRAM that PyTorch has reserved in the model's process, which is somewhat less than the Resident VRAM column of the Windows table (the rise seen in `nvidia-smi`).
+- The numbers are not comparable with the Windows table one to one: the line there becomes 8.76 seconds of audio and those are medians of five runs.
+- Numbers are given to two decimal places.
+
+### For reference: irodori-cpu on a Windows PC, through WSL2
+
+**The app does not use this.** irodori-cpu has no native Windows build, so on Windows it runs only inside WSL (as its Linux build), and the app's Irodori route on Windows remains Irodori-TTS on a CUDA GPU: the app does not start or talk to an irodori-cpu inside WSL. The numbers are recorded here only to show what the same runtime does on a desktop CPU.
+
+| irodori-cpu model | Start | Generation | Memory (RSS) |
+|---|---|---|---|
+| `irodori-tts-v5-mf` | 1.29 s | 0.67 to 0.86 s | 0.87 GiB |
+| `irodori-tts-v5-pdd4` | 1.11 s | 0.70 to 0.82 s | 0.89 GiB |
+| `irodori-tts-v5-pdd2` | 1.12 s | 0.48 to 0.57 s | 0.88 GiB |
+| `irodori-tts-v5` | 1.16 s | 5.45 to 6.18 s | 0.91 GiB |
+
+- Measured on an AMD Ryzen 7 9800X3D, in Ubuntu under WSL2 on Windows, with a 45-character line that becomes 10.08 seconds of audio.
+- These are measurements of irodori-cpu by itself. They are not comparable one to one with the Mac table (the line there becomes 9.32 seconds of audio) or with the CUDA table.
+- Numbers are given to two decimal places.
 
 ## Fish Audio models (made in the cloud)
 

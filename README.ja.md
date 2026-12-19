@@ -24,7 +24,7 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 
 画面は英語と日本語を切り替えられます（既定は英語）。[言語](#言語) を見てください。この README では、日本語にしたときの表示で説明します。
 
-バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.12.0`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
+バージョンは、ウィンドウのタイトル（`yomiage-tagvoice v0.13.0`）と起動時のログに出ます。`engine.py` の `VERSION` の1か所で管理しています。バージョンごとの変更点は [CHANGELOG.ja.md](CHANGELOG.ja.md) にあります。
 
 **バージョン 0.11.2 以前から更新する方へ:** バージョン 0.12.0 で、本体のファイル名を `app.py` から `yomiage_tagvoice.py` に変えました。プロセスの一覧で、ほかの Python のプログラムと見分けられるようにするためです。ログオン時に自動で起動している場合は、その登録を1回やり直してください。手順は [0.11.2 以前から更新したとき](#0112-以前から更新したとき) にあります。
 
@@ -40,7 +40,7 @@ AI アシスタントの発言を、PC のスピーカーで読み上げる、Wi
 - Python 3.10 以降（Tk 付き。python.org のインストーラーなら、どちらの OS でも入っています）
 - [ffmpeg](https://ffmpeg.org/)。Windows は `winget install Gyan.FFmpeg`、macOS は `brew install ffmpeg`
 - Fish Audio のアカウントと API キー。音声の生成には Fish Audio の料金がかかります
-- 任意: 同じ PC に入れた [Irodori-TTS](#irodori-ttsこの-pc-の中で音声を作る任意) と CUDA の GPU。音声をこの PC の中で作れます
+- 任意: 同じ PC に入れた [Irodori-TTS](#irodori-ttsこの-pc-の中で音声を作る任意) と CUDA の GPU。音声をこの PC の中で作れます。Mac では、代わりに [irodori-cpu](#macos-では-irodori-cpu-を使います) を使います（GPU は要りません）
 
 ## セットアップ
 
@@ -173,6 +173,38 @@ Fish Audio のほかに、自分の GPU で動く日本語の音声合成モデ�
 
 **`irodori-mf-int8` は、第三者が公開しているチェックポイントを使います。** Irodori-TTS の作者が公開したものではありません。作者の MeanFlow 版（Aratako/Irodori-TTS-v5-Small-MF）を第三者が量子化したもので、ライセンスは MIT です。`irodori-int8` は公式の量子化版で、こちらは元モデルの分しかありません。
 
+### macOS では irodori-cpu を使います
+
+Mac では、同じモデル名を [irodori-cpu](https://github.com/nyosegawa/irodori-cpu) で作ります。Irodori-TTS v5 を CPU だけで動かすランタイムで、Irodori-TTS のフォルダも GPU も要りません。どちらを使うかは、アプリが OS で決めます。Windows は上に書いたとおりのままで、macOS はこの節のとおりです。irodori-cpu には Windows のネイティブ版がありません（配布されているのは Linux 用と、Apple シリコンの Mac 用です。Windows で動かすには WSL が要りますが、アプリは WSL を使いません）。Windows には GPU で動く速い経路がすでにあるので、2つは分けたままにしています。
+
+準備:
+
+1. irodori-cpu を、その README に従って自分で入れます。インストーラーは `~/.local/bin/irodori-cpu` に入れます。アプリは、そこと `PATH` から自分で探します。別の場所にあるときは、「Irodori-TTS」の欄の「irodori-cpu の場所」の横の「選ぶ…」で選びます（`irodori_cpu_bin` に保存されます）。
+2. おすすめ: 使うモデルを先に取っておきます。例: `irodori-cpu pull irodori-tts-v5-mf`。取っていないと、そのモデルの最初の1件が、ダウンロードが終わるまで待たされます。
+3. おすすめ: 録音から voice file を作り（`irodori-cpu voice ref.wav me.voice.gguf`）、「声のファイル」の横の「選ぶ…」で選びます。録音の WAVE（120秒まで）をそのまま選ぶこともできます。その場合は、アプリが irodori-cpu で voice file を1度だけ作り、アプリのフォルダの `irodori-voices/` に置きます。声のファイルを選ばないと声はモデル任せになり、文ごとに声が変わることがあります。
+4. モデルのプルダウンで選ぶか、メッセージで名前を指定します。最初は `irodori-mf-int8` がおすすめです。
+
+5つのモデル名は Windows と同じなので、送り手の側は何も変えなくてかまいません。Mac では、それぞれ irodori-cpu の次のモデルになります。
+
+| モデル名 | macOS で動くもの | 常駐中のメモリ | 生成時間 |
+|---|---|---|---|
+| `irodori-mf-int8` | `irodori-tts-v5-mf`（MeanFlow 版） | 1.80 GiB | 0.65〜0.70秒 |
+| `irodori-pdd4` | `irodori-tts-v5-pdd4`（蒸留版・4ステップ） | 1.82 GiB | 0.66〜0.70秒 |
+| `irodori-pdd2` | `irodori-tts-v5-pdd2`（蒸留版・2ステップ） | 1.81 GiB | 0.55〜0.57秒 |
+| `irodori` | `irodori-tts-v5`（v5-Small。元モデル） | 1.85 GiB | 4.41〜4.69秒 |
+| `irodori-int8` | `irodori-tts-v5`。`irodori` と同じ | 1.85 GiB | 4.41〜4.69秒 |
+
+irodori-cpu は、どのモデルも int8 で計算し、専用のモデルファイル（GGUF、Q8_0）を読みます。そのため、Windows では量子化の有無で分かれている名前が、Mac では同じものになります。`irodori-int8` は `irodori` と同じで、`irodori-mf-int8` は MeanFlow 版そのものです。数字は、irodori-cpu v0.2.0 を MacBook Air（Apple M5、メモリ 24 GB、macOS 27.2）で、45文字・音声が9.32秒になる1文を、モデルを載せた状態で測ったものです。irodori-cpu の起動は 0.94〜1.04秒です。詳しくは [docs/MODELS.ja.md](docs/MODELS.ja.md#macosirodori-cpu) にあります。
+
+Windows と違うところ:
+
+- モデルは `irodori-cpu serve` で動きます。アプリが `127.0.0.1` の空いているポートで、その起動のたびに作る合言葉を付けて起こし、メッセージごとに OpenAI 互換の `/v1/audio/speech` へ送ります。初めて使うときにロードすること、載るモデルが1つだけであること、「常駐時間」「解放」「状態」は、下の説明と同じです。空くのは VRAM ではなくメモリ（1.8 GiB ほど）です。出力は `logs/irodori-cpu.log` に出ます。
+- 声は irodori-cpu の起動時に登録するので、声のファイルを変えると、次の1件でモデルを載せ直します。
+- 声のファイルがあるときは、メッセージ全体を1度に送り、文に分けるのは irodori-cpu に任せます。無いときは、アプリが1文ずつ送って、つなげます。
+- **Mac の実機で確かめました**（2026-12-19）。常駐サイズの表示を足す前のバージョン 0.13.0 のテスト用コピーを、MacBook Air（Apple M5、macOS 27.2）と irodori-cpu v0.2.0 で動かしました。
+  - **確認できたこと**: そのコピーの単体テスト 328件が成功（スキップ2件）。起動時には何も載っていないこと。演技タグ付きの `irodori-mf-int8` のメッセージで、ロードが0.93秒、生成が0.59秒。履歴には「再生済み」、所要時間 1.65秒、声の列に声のファイル名が出て、タグは読み方の指示に変わっていました。2件目は、載っているモデルをそのまま使いました（生成 0.43秒、履歴の所要時間 0.83秒）。`irodori-pdd2` のメッセージでは、前のモデルを降ろしてから、ロード 0.55秒、生成 0.40秒（履歴の所要時間 1.14秒）。`irodori-cpu serve` のプロセスはちょうど1つで、`get_status` は `irodori-pdd2` の常駐を返しました。「常駐時間」を1分にすると、1.00分使われなかったところで解放され、プロセスも消えました。
+  - **確かめていないこと**: ウィンドウは見ていません。音を耳では聞いていません（再生はログで確認）。「解放」ボタン、声のファイルが無いときのメッセージ、WAVE からの voice file の作成、irodori-cpu が無いときの表示、アプリの終了で irodori-cpu も終わるかどうか。常駐サイズの表示は、この確認のあとで足したもので、実機では見ていません。 上の表の数字は irodori-cpu だけで測ったもので、アプリを通した値ではありません。
+
 ### モデルのロードと解放
 
 - **アプリの起動時には、何も載せません。** `irodori` 系のモデルで初めて生成するときにロードするので、その1件は12〜17秒長く掛かります。
@@ -180,7 +212,8 @@ Fish Audio のほかに、自分の GPU で動く日本語の音声合成モデ�
 - **「常駐時間」**で、最後の生成から何分 VRAM に載せておくかを選びます: 常駐しない（毎回ロードして、終わったら降ろす）／5分／10分／30分／60分／ずっと。**既定は10分です。** 変えるとすぐ効き、`irodori_keep_min` に保存されます。
 - **「解放」**を押すと、今すぐ降ろします。生成の途中で押すと、その1件は失敗になります。
 - **「状態」**には、未ロード／ロード中（モデル名）／常駐中（モデル名）が出ます。Irodori-TTS が使えないときは、何が足りないかが出ます。`get_status` の `irodori` でも同じことが分かります。
-- モデルは別のプロセス（`irodori_worker.py`。Irodori-TTS の `.venv` の Python で起動します）で動きます。降ろすときはこのプロセスを終わらせるので、VRAM が確実に空きます。プロセスが落ちていたら次のメッセージのときに起動し直し、アプリを終了すると一緒に終わります。プロセスの出力は `logs/irodori-worker.log` に出ます。
+- **載っているモデルの大きさ**が、常駐中は「状態」の後ろに出ます。Windows では `常駐中（irodori-mf-int8）・VRAM 約3.20 GiB`、macOS では `…・メモリ 約1.80 GiB` のように、小数2桁です。Windows の値は、推論プロセスがロードの直後と生成のたびに自分で知らせてくるもので、そのプロセスの PyTorch が GPU に確保しているメモリです。CUDA 自体が使う分は入らないので、`nvidia-smi` で見える増え方や、上の Windows の表の数字より、いくらか小さくなります。macOS の値は、irodori-cpu のプロセスの実メモリ（RSS）で、ロードの直後・生成のたび・10秒ほどごとに `ps` で測ります。測れないときは何も足しません。推測の数字は出しません。`get_status` では、同じ値が `resident_gib` に、種類が `resident_kind`（`"vram"` か `"memory"`）に入ります。モデルが載っていないとき・大きさが分からないときは、2つとも入りません。Windows の値を実際の GPU の表示と突き合わせることと、Mac の実機でこの表示を見ることは、まだしていません。
+- Windows では、モデルは別のプロセス（`irodori_worker.py`。Irodori-TTS の `.venv` の Python で起動します）で動きます。降ろすときはこのプロセスを終わらせるので、VRAM が確実に空きます。プロセスが落ちていたら次のメッセージのときに起動し直し、アプリを終了すると一緒に終わります。プロセスの出力は `logs/irodori-worker.log` に出ます。
 
 ### Irodori-TTS での声と演技タグ
 
@@ -200,7 +233,7 @@ Fish Audio のほかに、自分の GPU で動く日本語の音声合成モデ�
 - 約120文字より長い文章は、文の切れ目で分けて順に生成し、短い間を挟んでつなげます。
 - 1件ごとに使った style caption は `logs/app.log` に出ます。言い回しを変えるには、`irodori.py` の `PLAIN_CAPTION`・`EMOTION_SUFFIX`・`WRAP_CAPTIONS` を書き換えます。
 
-Irodori-TTS が使えないとき（場所が未設定・見つからない、`.venv` が無い、参照音声のファイルが無い、知らない `irodori-…` の名前）は、その1件が「失敗」になり、理由が「Irodori-TTS」の欄と `logs/app.log` に出ます。Fish Audio のモデルは、そのまま使えます。
+Irodori-TTS が使えないとき（場所が未設定・見つからない、`.venv` が無い、参照音声のファイルが無い、知らない `irodori-…` の名前。macOS では、irodori-cpu が見つからない、声のファイルから voice file を作れない）は、その1件が「失敗」になり、理由が「Irodori-TTS」の欄と `logs/app.log` に出ます。Fish Audio のモデルは、そのまま使えます。
 
 ## テキストの送り方
 
@@ -327,7 +360,7 @@ echo '{"text": "こんにちは", "category": "chat"}' | ssh windows-pc 'python 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.12.0"}
+ "version": "0.13.0"}
 ```
 
 | 項目 | 意味 |
@@ -447,7 +480,7 @@ HTTP では、アプリがしたことを表示します（`done set_volume valu
 | タグを編集… | タグの追加・表示名の変更・削除・並べ替え |
 | 音声 | モデルと声 (reference_id)。「適用」で反映、「既定に戻す」で既定値に戻す |
 | 声のリスト… | これまでに使った声に名前を付ける、リストから消す |
-| Irodori-TTS: 状態、常駐時間、解放、Irodori-TTS の場所、参照音声 | [この PC の中での音声の生成](#irodori-ttsこの-pc-の中で音声を作る任意)。いまモデルが VRAM に載っているか、最後に使ってから何分載せておくか（既定は10分）、今すぐ降ろす、Irodori-TTS を置いた場所、声にする音声ファイル |
+| Irodori-TTS: 状態、常駐時間、解放、Irodori-TTS の場所、参照音声 | [この PC の中での音声の生成](#irodori-ttsこの-pc-の中で音声を作る任意)。いまモデルが VRAM に載っているか、最後に使ってから何分載せておくか（既定は10分）、今すぐ降ろす、Irodori-TTS を置いた場所、声にする音声ファイル。macOS では、場所の欄が「irodori-cpu の場所」と「声のファイル」になり、VRAM ではなくメモリの話になります |
 | 共有フォルダ: 見張る、フォルダを選ぶ…、確認の間隔 | 同期フォルダに置かれた JSON ファイルを読むかどうか、どのフォルダか、何秒おきに見るか（1〜60秒）。2つ目のチェックボックスの右に、状態が出る（停止中／フォルダを選んでください／フォルダを開けません／見張り中） |
 | 1時間たった発話ファイルをフォルダから消す | 共有フォルダを片付ける。外すと、ファイルを全部残す |
 | 共有フォルダからのコマンドを許可 | 共有フォルダに置かれた[コマンド](#コマンド発話-onoffタグ音量停止キューを空にする)のファイルも実行する。既定は OFF。ON にすると、フォルダに書き込める人なら誰でもミュートを解除できる |
@@ -497,8 +530,9 @@ HTTP では、アプリがしたことを表示します（`done set_volume valu
 | `shared_cleanup` | 書かれてから1時間たった発話ファイルを、共有フォルダから消す（既定は `true`） |
 | `shared_commands` | 共有フォルダに置かれたコマンドのファイルを実行する（既定は `false`）。HTTP と WebSocket のコマンドは、この設定に関係なく実行する |
 | `irodori_dir` | [Irodori-TTS](#irodori-ttsこの-pc-の中で音声を作る任意) を置いたフォルダ（中に `.venv` があるところ）。既定は空（未設定） |
-| `irodori_ref_wav` | Irodori-TTS の声にする参照音声のファイル。既定は空（モデル任せの声） |
-| `irodori_keep_min` | Irodori-TTS のモデルを、最後の生成から何分 VRAM に載せておくか（既定は `10`）。`0` は常駐しない、`-1` はずっと。ほかの分数も書けます |
+| `irodori_ref_wav` | Irodori-TTS の声にする参照音声のファイル。既定は空（モデル任せの声）。macOS では、irodori-cpu の voice file（`.voice.gguf`）か、録音の WAVE |
+| `irodori_cpu_bin` | macOS だけ: [irodori-cpu](#macos-では-irodori-cpu-を使います) の実行ファイル。既定は空（`PATH` と `~/.local/bin` から探す） |
+| `irodori_keep_min` | Irodori-TTS のモデルを、最後の生成から何分 VRAM（macOS ではメモリ）に載せておくか（既定は `10`）。`0` は常駐しない、`-1` はずっと。ほかの分数も書けます |
 
 履歴は直近200件を `history.json` に、音声は直近50件ぶんを `cache\` に残します。共有フォルダから拾ったメッセージの id は、`shared_seen.json` に7日間残します。
 
@@ -570,6 +604,7 @@ sh install_launchagent.sh        # plist を書き直して、アプリを起動
 | `engine.py` | キュー、Fish Audio への要求、再生、設定、履歴 |
 | `irodori.py` | Irodori-TTS: 推論プロセスの起動・常駐・解放と、演技タグから style caption への変換 |
 | `irodori_worker.py` | 推論プロセスの本体。アプリの Python ではなく、Irodori-TTS の Python で動く |
+| `irodori_cpu.py` | macOS の Irodori: `irodori-cpu serve` の起動・常駐・解放と、その API への送信 |
 | `ws_server.py` | HTTP と WebSocket のサーバー（aiohttp） |
 | `shared_folder.py` | 共有フォルダを見張り、新しい発話ファイルをキューに渡す |
 | `commands.py` | コマンドの一覧と、コマンドのメッセージの検査 |
@@ -597,7 +632,7 @@ sh install_launchagent.sh        # plist を書き直して、アプリを起動
 
 - Windows と macOS だけに対応しています。Linux には再生の処理が無く、対応していません。
 - macOS では、再生の途中で音量を変えられません。
-- 音声を作る方法は、Fish Audio と、この PC の中の Irodori-TTS の2つです。Irodori-TTS は、Windows と CUDA の GPU の組み合わせでだけ確かめています。macOS では、Irodori-TTS での音声生成は未確認です。Mac 実機で確かめたのは、入れていないときの動きです。`irodori` のモデルを指定したメッセージは、理由を表示してその1件だけが失敗し、アプリと Fish Audio は通常どおり動きます。
+- 音声を作る方法は、Fish Audio と、この PC の中の Irodori の2つです。Irodori は、Windows では Irodori-TTS と CUDA の GPU、macOS では irodori-cpu で動かします。Windows の組み合わせは実機で確かめています。macOS の irodori-cpu も、Mac の実機で、生成・常駐・切り替え・自動の解放を確かめています。ウィンドウの見た目、耳での確認、常駐サイズの表示など、確かめていないことは [macOS では irodori-cpu を使います](#macos-では-irodori-cpu-を使います) に書いています。どちらも入れていないときは、`irodori` のモデルを指定したメッセージが、理由を表示してその1件だけ失敗し、アプリと Fish Audio は通常どおり動きます。
 - Irodori-TTS では、演技タグは書いた場所ではなくメッセージ全体に効きます。ため息のような音のタグは、音にはならず、読み方の一部になります。
 
 ## ライセンス

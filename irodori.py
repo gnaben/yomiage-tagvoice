@@ -82,6 +82,18 @@ def model_key(model):
     return key if key in MODELS else None
 
 
+def clean_bytes(value):
+    """メモリの大きさ（バイト）として使える値なら int、そうでなければ None。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return None
+    return int(value)
+
+
+def gib(size):
+    """バイト数を GiB の表示（小数2桁。例: "3.20"）にする。"""
+    return f"{size / 2 ** 30:.2f}"
+
+
 def clean_keep_minutes(value):
     """settings.json の常駐時間を整える。読めなければ None（既定を使う）。"""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -169,7 +181,10 @@ class IrodoriError(RuntimeError):
 
 
 PROBLEM_CODES = ("unset", "missing_dir", "missing_python", "missing_worker")
-CONFIG_CODES = PROBLEM_CODES + ("unknown_model", "missing_ref")
+# macOS（irodori_cpu.py）のもの: irodori-cpu が見つからない / 選んだ場所に無い
+CPU_PROBLEM_CODES = ("cpu_unset", "cpu_missing_bin")
+# 始める前に断る理由。これで失敗しても、常駐中のものには触らない
+CONFIG_CODES = PROBLEM_CODES + CPU_PROBLEM_CODES + ("unknown_model", "missing_ref", "voice_failed", "need_voice")
 NO_WINDOW = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
 PYTHON_CANDIDATES = [
     os.path.join(".venv", "Scripts", "python.exe"), os.path.join(".venv", "bin", "python"),
@@ -305,6 +320,10 @@ class Irodori:
     - 終わったのを確かめられなかったプロセスがある間は、次を起こさない（生成は失敗にする）
     """
 
+    BACKEND = "torch"  # 画面が欄と説明を選ぶのに使う（irodori_cpu.IrodoriCpu は "cpu"）
+    # 常駐サイズが何の大きさか。"vram": 推論プロセスの PyTorch が GPU に確保しているメモリ
+    SIZE_KIND = "vram"
+
     def __init__(self, settings, log=lambda _line: None, on_change=lambda: None,
                  log_dir=None, worker=WORKER, popen=subprocess.Popen):
         self._settings = settings
@@ -322,6 +341,7 @@ class Irodori:
         self.state = "unloaded"  # "unloaded" / "loading" / "resident"
         self.model = None  # ロード中・常駐中のパターン名
         self.last_error = ""  # 直前の失敗（成功すると消える）
+        self._size = None  # 常駐サイズ（バイト）。分からなければ None
         self._last_used = time.monotonic()
         self._seq = 0
         atexit.register(self.shutdown)
@@ -360,6 +380,26 @@ class Irodori:
         """(状態, パターン名)。"""
         with self._lock:
             return self.state, self.model
+
+    def resident_size(self):
+        """常駐中のモデルの大きさ {"bytes": バイト数, "kind": SIZE_KIND}。常駐していない・分からないなら None。
+
+        Windows では、推論プロセスがロードの直後と生成のたびに知らせてくる値（そのプロセスの PyTorch が
+        GPU に確保しているメモリ）。測れた値だけを返し、推測の数字は作らない。
+        """
+        with self._lock:
+            if self.state != "resident" or self._size is None:
+                return None
+            return {"bytes": self._size, "kind": self.SIZE_KIND}
+
+    def _set_size(self, worker, value):
+        """常駐サイズを覚える（worker がいまの常駐プロセスのときだけ）。変わったら画面に知らせる。"""
+        value = clean_bytes(value)
+        with self._lock:
+            if self._worker is not worker or value == self._size:
+                return
+            self._size = value
+        self._on_change()
 
     def worker_count(self):
         """生きている（終わったのを確かめられていない）推論プロセスの数。0 か 1 のはず。"""
@@ -437,6 +477,7 @@ class Irodori:
                                    "out": out_wav}, GEN_TIMEOUT)
         if not reply.get("ok"):
             raise IrodoriError("failed", f"Irodori generation failed: {reply.get('error')}")
+        self._set_size(worker, reply.get("vram_bytes"))
         gen_sec = time.monotonic() - t0
         self._log(f"irodori: generated with {key} in {gen_sec:.2f}s"
                   + (f" after loading for {load_sec:.2f}s" if load_sec is not None else " (resident)"))
@@ -500,6 +541,7 @@ class Irodori:
             if self._worker is not worker:  # ロード中に解放された
                 raise IrodoriError("released", "Irodori was released while loading")
             self.state = "resident"
+            self._size = clean_bytes(reply.get("vram_bytes"))
         self._log(f"irodori: {key} loaded in {load_sec:.2f}s")
         self._on_change()
         return worker, load_sec
@@ -547,6 +589,7 @@ class Irodori:
                 worker = self._worker
                 self._worker = None
                 self.state, self.model = "unloaded", None
+                self._size = None
                 self._closed = self._closed or closing
             if worker is None:
                 if closing:
@@ -588,3 +631,16 @@ class Irodori:
     def shutdown(self):
         """アプリの終了時。常駐プロセスを必ず終わらせる。このあとは、もう起こさない。"""
         self._stop("app exit", closing=True)
+
+
+def create(settings, platform=sys.platform, **options):
+    """その OS 用の管理役を作る。macOS は irodori-cpu（irodori_cpu.py）、ほかは今までどおり。
+
+    irodori-cpu には Windows 版が無く、Windows には GPU で動く今の経路があるので、OS で分ける。
+    """
+    if platform == "darwin":
+        import irodori_cpu  # irodori_cpu はこのファイルを読み込むので、ここで読む
+
+        return irodori_cpu.IrodoriCpu(settings, **options)
+    options.pop("voice_dir", None)  # irodori-cpu 用の置き場
+    return Irodori(settings, **options)

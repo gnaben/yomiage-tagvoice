@@ -42,10 +42,23 @@ RIGHT_CLICKS = ["<Button-2>", "<Control-Button-1>", "<Button-3>"] if eng.IS_MAC 
 SPEAK_KEYS = ["<Control-Return>"] + (["<Command-Return>"] if eng.IS_MAC else [])
 
 
-def model_labels():
-    """モデルのプルダウンに出す文字列（今の言語で）。"""
+def uses_irodori_cpu(engine):
+    """Irodori を irodori-cpu で動かしているか（macOS）。"""
+    return getattr(engine.irodori, "BACKEND", "") == "cpu"
+
+
+def model_labels(engine):
+    """モデルのプルダウンに出す文字列（今の言語で）。
+
+    irodori-cpu で動かすとき（macOS）は、irodori 系の補足が、そちらの中身に合う。
+    """
+    cpu = uses_irodori_cpu(engine)
+
+    def note_key(name, note):
+        return note + ".cpu" if cpu and eng.irodori.is_irodori(name) else note
+
     return [
-        t("model_note.format", name=name, note=t(note)) if note else name
+        t("model_note.format", name=name, note=t(note_key(name, note))) if note else name
         for name, note in MODEL_PRESETS
     ]
 
@@ -246,7 +259,7 @@ class App:
         voice.pack(fill="x", padx=8, pady=(8, 0))
         ttk.Label(voice, text=t("model")).pack(side="left")
         self.model = tk.StringVar(value=s["tts_model"])
-        self.model_combo = ttk.Combobox(voice, textvariable=self.model, width=16, values=model_labels())
+        self.model_combo = ttk.Combobox(voice, textvariable=self.model, width=16, values=model_labels(self.engine))
         self.model_combo.pack(side="left", padx=(4, 10))
         self.model_combo.bind("<<ComboboxSelected>>", self.on_model_selected)
         tip(self, self.model_combo, "tip.model")
@@ -276,31 +289,34 @@ class App:
         row.pack(fill="x")
         ttk.Label(row, text=t("irodori.state")).pack(side="left")
         self.irodori_status = tk.StringVar()
+        # macOS では irodori-cpu を使うので、場所の欄と説明がそれ用になる
+        cpu = self.irodori_cpu = uses_irodori_cpu(self.engine)
+        suffix = ".cpu" if cpu else ""
         tip(self, ttk.Label(row, textvariable=self.irodori_status, font=(FONT, 9, "bold")),
-            "tip.irodori.status").pack(side="left", padx=(4, 16))
+            "tip.irodori.status.cpu" if cpu else "tip.irodori.status").pack(side="left", padx=(4, 16))
         ttk.Label(row, text=t("irodori.keep")).pack(side="left")
         self.irodori_keep = ttk.Combobox(row, state="readonly", width=12)
         self.irodori_keep.pack(side="left", padx=(4, 10))
         self.irodori_keep.bind("<<ComboboxSelected>>", self.on_irodori_keep)
-        tip(self, self.irodori_keep, "tip.irodori.keep")
+        tip(self, self.irodori_keep, "tip.irodori.keep.cpu" if cpu else "tip.irodori.keep")
         tip(self, ttk.Button(row, text=t("irodori.release"), command=self.on_irodori_release),
-            "tip.irodori.release").pack(side="left")
+            "tip.irodori.release.cpu" if cpu else "tip.irodori.release").pack(side="left")
         self.irodori_error = ttk.Label(row, text="", foreground="#b00020")
         self.irodori_error.pack(side="left", padx=8)
         row = ttk.Frame(local)
         row.pack(fill="x", pady=(6, 0))
-        ttk.Label(row, text=t("irodori.dir")).pack(side="left")
+        ttk.Label(row, text=t("irodori.dir" + suffix)).pack(side="left")
         self.irodori_dir = tk.StringVar()
         tip(self, ttk.Entry(row, textvariable=self.irodori_dir, state="readonly"),
-            "tip.irodori.dir").pack(side="left", fill="x", expand=True, padx=4)
+            "tip.irodori.dir.cpu" if cpu else "tip.irodori.dir").pack(side="left", fill="x", expand=True, padx=4)
         tip(self, ttk.Button(row, text=t("irodori.choose"), command=self.on_irodori_dir),
-            "tip.irodori.dir").pack(side="left")
-        ttk.Label(row, text=t("irodori.ref")).pack(side="left", padx=(12, 0))
+            "tip.irodori.dir.cpu" if cpu else "tip.irodori.dir").pack(side="left")
+        ttk.Label(row, text=t("irodori.ref" + suffix)).pack(side="left", padx=(12, 0))
         self.irodori_ref = tk.StringVar()
         tip(self, ttk.Entry(row, textvariable=self.irodori_ref, state="readonly"),
-            "tip.irodori.ref").pack(side="left", fill="x", expand=True, padx=4)
+            "tip.irodori.ref.cpu" if cpu else "tip.irodori.ref").pack(side="left", fill="x", expand=True, padx=4)
         tip(self, ttk.Button(row, text=t("irodori.choose"), command=self.on_irodori_ref),
-            "tip.irodori.ref").pack(side="left")
+            "tip.irodori.ref.cpu" if cpu else "tip.irodori.ref").pack(side="left")
 
         shared = ttk.LabelFrame(root, text=t("shared.title"), padding=8)
         shared.pack(fill="x", padx=8, pady=(8, 0))
@@ -372,7 +388,7 @@ class App:
         ttk.Label(regen, text=t("model")).pack(side="left", padx=(8, 0))
         self.regen_model = tk.StringVar(value=s["tts_model"])
         self.regen_combo = ttk.Combobox(
-            regen, textvariable=self.regen_model, width=16, values=model_labels()
+            regen, textvariable=self.regen_model, width=16, values=model_labels(self.engine)
         )
         self.regen_combo.pack(side="left", padx=6)
         self.regen_combo.bind("<<ComboboxSelected>>", self.on_regen_model_selected)
@@ -623,7 +639,12 @@ class App:
         state, model = manager.status()
         # 載っていないときは、使えるかどうか（場所が未設定・見つからない）を先に知らせる
         problem = manager.problem() if state == "unloaded" else None
-        self.irodori_status.set(t("irodori.status." + (problem or state), model=model or ""))
+        status = t("irodori.status." + (problem or state), model=model or "")
+        # 常駐中で、大きさが測れているときだけ、後ろに足す（測れなければ何も足さない）
+        size = getattr(manager, "resident_size", lambda: None)() if state == "resident" else None
+        if size:
+            status += t("irodori.size." + size["kind"], gib=eng.irodori.gib(size["bytes"]))
+        self.irodori_status.set(status)
         error = manager.last_error
         self.irodori_error.config(text=t("irodori.error", error=error[:90]) if error else "")
         keep = manager.keep_minutes()
@@ -632,7 +653,13 @@ class App:
                                   key=lambda m: (m == eng.irodori.KEEP_FOREVER, m))
         self.irodori_keep.config(values=[self.keep_label(m) for m in self.keep_values])
         self.irodori_keep.set(self.keep_label(keep))
-        self.irodori_dir.set(s["irodori_dir"] or t("irodori.no_dir"))
+        if self.irodori_cpu:
+            # 場所を選んでいなければ、自動で見つけたものを出す
+            found = manager.binary()
+            self.irodori_dir.set(s["irodori_cpu_bin"] or (
+                t("irodori.auto_bin", path=found) if found else t("irodori.no_dir")))
+        else:
+            self.irodori_dir.set(s["irodori_dir"] or t("irodori.no_dir"))
         self.irodori_ref.set(s["irodori_ref_wav"] or t("irodori.no_ref"))
 
     def on_irodori_keep(self, _event=None):
@@ -646,6 +673,16 @@ class App:
         threading.Thread(target=self.engine.irodori.release, daemon=True).start()
 
     def on_irodori_dir(self):
+        if self.irodori_cpu:  # macOS: irodori-cpu の実行ファイルを選ぶ
+            current = os.path.dirname(self.engine.settings["irodori_cpu_bin"] or self.engine.irodori.binary() or "")
+            path = filedialog.askopenfilename(
+                parent=self.root, title=t("irodori.choose_bin_title"),
+                initialdir=current if os.path.isdir(current) else None,
+            )
+            if path:
+                self.engine.update_settings(irodori_cpu_bin=os.path.normpath(path))
+                self.show_irodori()
+            return
         current = self.engine.settings["irodori_dir"]
         folder = filedialog.askdirectory(
             parent=self.root, title=t("irodori.choose_dir_title"), mustexist=True,
@@ -659,7 +696,8 @@ class App:
         current = os.path.dirname(self.engine.settings["irodori_ref_wav"])
         path = filedialog.askopenfilename(
             parent=self.root, title=t("irodori.choose_ref_title"),
-            filetypes=[(t("irodori.audio_files"), "*.wav *.flac *.mp3 *.ogg *.opus *.m4a"), ("*", "*.*")],
+            filetypes=[(t("irodori.voice_files"), "*.gguf *.wav"), ("*", "*.*")] if self.irodori_cpu else
+            [(t("irodori.audio_files"), "*.wav *.flac *.mp3 *.ogg *.opus *.m4a"), ("*", "*.*")],
             initialdir=current if os.path.isdir(current) else None,
         )
         if path:
@@ -873,7 +911,8 @@ class App:
         if not voice:
             return t("voice.default")  # 声を指定せずに作ったもの（Fish 側の既定の声）
         if eng.irodori.is_irodori(h.get("model")):
-            return os.path.splitext(str(voice))[0][:24]  # Irodori は参照音声のファイル名
+            name = os.path.splitext(str(voice))[0]  # Irodori は参照音声のファイル名
+            return (name[:-6] if name.lower().endswith(".voice") else name)[:24]  # me.voice.gguf は me
         return labels.get(voice) or short_voice(str(voice))  # リストから消した声は短い ID
 
     def gen_time_width(self, least):
@@ -1023,7 +1062,7 @@ class Composer:
         tip(self, self.category_combo, "tip.composer.category")
         ttk.Label(row, text=t("model")).pack(side="left")
         self.model = tk.StringVar(value=engine.settings["tts_model"])
-        self.model_combo = ttk.Combobox(row, textvariable=self.model, width=16, values=model_labels())
+        self.model_combo = ttk.Combobox(row, textvariable=self.model, width=16, values=model_labels(self.engine))
         self.model_combo.pack(side="left", padx=(4, 10))
         self.model_combo.bind("<<ComboboxSelected>>", self.on_model_selected)
         tip(self, self.model_combo, "tip.composer.model")

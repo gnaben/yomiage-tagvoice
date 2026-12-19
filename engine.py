@@ -30,7 +30,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -131,6 +131,9 @@ DEFAULT_SETTINGS = {
     # Irodori-TTS（この PC の中で動く音声合成。別に入れておく）。モデルが irodori 系のときに使う
     "irodori_dir": "",  # Irodori-TTS を置いたフォルダ（.venv のあるところ）。空なら未設定
     "irodori_ref_wav": "",  # 声にする参照音声のファイル。空ならモデル任せの声
+    # macOS だけ: irodori-cpu の実行ファイル。空なら PATH と ~/.local/bin から探す。
+    # macOS では、irodori_ref_wav に .voice.gguf（irodori-cpu の voice file）か WAVE を選ぶ
+    "irodori_cpu_bin": "",
     # 最後の生成から何分たったら VRAM を空けるか。0 は常駐しない（毎回ロード）、-1 はずっと
     "irodori_keep_min": irodori.KEEP_DEFAULT,
 }
@@ -427,9 +430,11 @@ class Engine:
         self.player = player
         self.events = queue.Queue()  # ("state", state, pending) / ("history",) / ("voices",) など
         # Irodori-TTS の常駐プロセスの管理。起動時には何も載せない（初めて使うときにロードする）
-        self.irodori = local_tts or irodori.Irodori(
+        # macOS では irodori-cpu（irodori_cpu.py）、ほかでは Irodori-TTS の推論プロセスを使う
+        self.irodori = local_tts or irodori.create(
             lambda: self.settings, log=lambda line: log(self.base, line),
-            on_change=lambda: self.events.put(("irodori",)), log_dir=os.path.join(base, "logs"))
+            on_change=lambda: self.events.put(("irodori",)), log_dir=os.path.join(base, "logs"),
+            voice_dir=os.path.join(base, "irodori-voices"))
         self.lock = threading.Lock()
         self.settings = self._load_settings()
         self._settings_mtime = self._mtime(self.settings_path)
@@ -481,7 +486,7 @@ class Engine:
                 s["language"] = saved["language"]
             if isinstance(saved.get("ws_port"), int) and 0 < saved["ws_port"] < 65536:
                 s["ws_port"] = saved["ws_port"]
-            for k in ("shared_dir", "irodori_dir", "irodori_ref_wav"):  # 空（未設定）に戻せる
+            for k in ("shared_dir", "irodori_dir", "irodori_ref_wav", "irodori_cpu_bin"):  # 空（未設定）に戻せる
                 if isinstance(saved.get(k), str):
                     s[k] = saved[k].strip()
             keep = irodori.clean_keep_minutes(saved.get("irodori_keep_min"))
@@ -727,6 +732,12 @@ class Engine:
         # Irodori-TTS の常駐の状態: "unloaded" / "loading" / "resident" と、載っているパターン名
         state, pattern = self.irodori.status()
         out["irodori"] = {"state": state, "pattern": pattern}
+        # 常駐中で、大きさが測れているときだけ足す: resident_gib（GiB、小数2桁）と
+        # resident_kind（"vram": GPU のメモリ / "memory": 実メモリ）。測れなければ項目ごと無い
+        size = getattr(self.irodori, "resident_size", lambda: None)()
+        if size:
+            out["irodori"]["resident_gib"] = round(size["bytes"] / 2 ** 30, 2)
+            out["irodori"]["resident_kind"] = size["kind"]
         out["version"] = VERSION
         return out
 

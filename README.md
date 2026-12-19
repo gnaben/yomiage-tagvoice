@@ -32,7 +32,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.12.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.13.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -40,7 +40,7 @@ The version is shown in the window title (`yomiage-tagvoice v0.12.0`) and in the
 - Python 3.10 or later, with Tk (included in the python.org installer for both systems)
 - [ffmpeg](https://ffmpeg.org/): `winget install Gyan.FFmpeg` on Windows, `brew install ffmpeg` on macOS
 - A Fish Audio account and API key. Speech generation is billed by Fish Audio.
-- Optional: [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional) installed on the same PC, with a CUDA GPU, to make speech locally instead.
+- Optional: [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional) installed on the same PC, with a CUDA GPU, to make speech locally instead. On a Mac, [irodori-cpu](#on-macos-irodori-cpu) takes its place and no GPU is needed.
 
 ## Setup
 
@@ -173,6 +173,38 @@ Measured on one PC (GeForce RTX 4070 Ti SUPER, Windows 11) with a line that beco
 
 **`irodori-mf-int8` uses a third-party checkpoint.** It is not published by the authors of Irodori-TTS: it is their MeanFlow model (Aratako/Irodori-TTS-v5-Small-MF) quantized by a third party, under the MIT license. `irodori-int8` is the official quantized release, which exists only for the original model.
 
+### On macOS: irodori-cpu
+
+On a Mac the same model names are made by [irodori-cpu](https://github.com/nyosegawa/irodori-cpu), a runtime that runs Irodori-TTS v5 on the CPU alone. No Irodori-TTS folder and no GPU are needed. The app chooses by operating system: Windows works exactly as described above, macOS as described here. irodori-cpu has no native Windows version (its releases are for Linux and for Macs with Apple silicon; on Windows it would need WSL, which the app does not use), and Windows already has the faster GPU route, so the two are kept apart.
+
+Setup:
+
+1. Install irodori-cpu yourself, following its README. Its installer puts the program at `~/.local/bin/irodori-cpu`. The app finds it there or in `PATH` by itself; if it is somewhere else, press **Choose…** next to **irodori-cpu program** in the **Irodori-TTS** section (saved as `irodori_cpu_bin`).
+2. Recommended: fetch the model ahead of time, for example `irodori-cpu pull irodori-tts-v5-mf`. Otherwise the first message for a model waits while irodori-cpu downloads it.
+3. Recommended: make a voice file from a recording, `irodori-cpu voice ref.wav me.voice.gguf`, and pick it with **Choose…** next to **Voice file**. You can also pick the WAVE recording itself (up to 120 seconds): the app then has irodori-cpu make the voice file once, into `irodori-voices/` in the app folder. With no voice file the model picks a voice, and it can change from sentence to sentence.
+4. Choose a model in the Model drop-down, or name it in a message. `irodori-mf-int8` is the one to start with.
+
+The five model names are the same as on Windows, so senders need no change. On a Mac they stand for irodori-cpu's models:
+
+| Model name | On macOS it runs | Memory while loaded | Generation |
+|---|---|---|---|
+| `irodori-mf-int8` | `irodori-tts-v5-mf` (MeanFlow) | 1.80 GiB | 0.65 to 0.70 s |
+| `irodori-pdd4` | `irodori-tts-v5-pdd4` (distilled, 4 steps) | 1.82 GiB | 0.66 to 0.70 s |
+| `irodori-pdd2` | `irodori-tts-v5-pdd2` (distilled, 2 steps) | 1.81 GiB | 0.55 to 0.57 s |
+| `irodori` | `irodori-tts-v5` (v5-Small, the original model) | 1.85 GiB | 4.41 to 4.69 s |
+| `irodori-int8` | `irodori-tts-v5`, the same as `irodori` | 1.85 GiB | 4.41 to 4.69 s |
+
+irodori-cpu computes every model in int8 and reads its own model files (GGUF, Q8_0), so the names that differ only by quantization on Windows meet here: `irodori-int8` is the same as `irodori`, and `irodori-mf-int8` is simply the MeanFlow model. Measured with irodori-cpu v0.2.0 on a MacBook Air (Apple M5, 24 GB of memory, macOS 27.2), with a 45-character line that becomes 9.32 seconds of audio and the model already loaded; starting irodori-cpu takes 0.94 to 1.04 seconds. [docs/MODELS.md](docs/MODELS.md#on-macos-irodori-cpu) has the details.
+
+What differs from Windows:
+
+- The model runs in `irodori-cpu serve`, which the app starts on `127.0.0.1` with a free port and a key made for that launch. The app sends each message to its OpenAI-compatible `/v1/audio/speech`. Loading on first use, one model at a time, Keep loaded, Release and State work as described below, with memory (about 1.8 GiB) in place of VRAM. Its output is in `logs/irodori-cpu.log`.
+- Voices are registered when irodori-cpu starts, so after you change the voice file the model is loaded again for the next message.
+- With a voice file, the app sends the whole message at once and irodori-cpu splits it into sentences. Without one, the app sends one sentence at a time and joins the results.
+- **Checked on a real Mac**, on 2026-12-19: a test copy of version 0.13.0, taken before the resident size display was added, on a MacBook Air (Apple M5, macOS 27.2) with irodori-cpu v0.2.0.
+  - **Confirmed**: the 328 unit tests of that copy passed (2 skipped). Nothing was loaded at startup. A message for `irodori-mf-int8` with an acting tag loaded the model in 0.93 s and was generated in 0.59 s; the history showed it as played, with 1.65 s as its generation time and the voice file's name in the Voice column, and the tag had become the reading instructions. A second message used the loaded model again (generated in 0.43 s; 0.83 s in the history). A message for `irodori-pdd2` released the first model, loaded the new one in 0.55 s and was generated in 0.40 s (1.14 s in the history); exactly one `irodori-cpu serve` process was running, and `get_status` reported `irodori-pdd2` as loaded. With Keep loaded at 1 minute, the model was released after 1.00 minute of idling and the process was gone.
+  - **Not checked**: the window was not looked at; nobody listened to the sound (playback was confirmed from the log); the Release button; messages without a voice file; making a voice file from a WAVE recording; the message shown when irodori-cpu is missing; whether irodori-cpu ends when the app exits; and the resident size display, which was added after this check. The numbers in the table above are measurements of irodori-cpu by itself, not through the app.
+
 ### Loading and releasing the model
 
 - **Nothing is loaded when the app starts.** The model is loaded the first time an `irodori` model is used, so that message takes 12 to 17 seconds longer.
@@ -180,7 +212,8 @@ Measured on one PC (GeForce RTX 4070 Ti SUPER, Windows 11) with a line that beco
 - **Keep loaded** sets how long the model stays in VRAM after its last generation: Don't keep (load for every message and unload afterwards) / 5 min / 10 min / 30 min / 60 min / Always. **The default is 10 minutes.** A change takes effect at once and is saved as `irodori_keep_min`.
 - **Release** unloads the model at once. Pressing it during a generation makes that one message fail.
 - **State** shows Not loaded / Loading (model) / Loaded (model), or what is missing when Irodori-TTS cannot be used. `get_status` reports the same as `irodori`.
-- The model runs in a separate process (`irodori_worker.py`, started with the Python of Irodori-TTS's `.venv`). Unloading ends that process, which is what frees the VRAM. If it dies, it is started again for the next message, and it ends when the app exits. Its output is in `logs/irodori-worker.log`.
+- **The size of the loaded model** follows the state while a model is loaded: `Loaded (irodori-mf-int8), about 3.20 GiB of VRAM` on Windows, `…, about 1.80 GiB of memory` on macOS, to two decimal places. On Windows it is what the model's process reports about itself after loading and after each generation: the GPU memory PyTorch has reserved in that process. That leaves out what CUDA itself takes, so it is somewhat smaller than the rise `nvidia-smi` shows and than the figures in the Windows table above. On macOS it is the resident memory (RSS) of the irodori-cpu process, read with `ps` after loading, after each generation and about every 10 seconds. When the size cannot be measured, nothing is added: the app never shows a guessed number. `get_status` gives the same value as `resident_gib`, with `resident_kind` (`"vram"` or `"memory"`); both are left out when no model is loaded or the size is unknown. The Windows figure has not been compared with a real GPU's readings yet, and the display has not been looked at on a real Mac.
+- On Windows the model runs in a separate process (`irodori_worker.py`, started with the Python of Irodori-TTS's `.venv`). Unloading ends that process, which is what frees the VRAM. If it dies, it is started again for the next message, and it ends when the app exits. Its output is in `logs/irodori-worker.log`.
 
 ### Voice and acting tags with Irodori-TTS
 
@@ -200,7 +233,7 @@ Measured on one PC (GeForce RTX 4070 Ti SUPER, Windows 11) with a line that beco
 - Text longer than about 120 characters is split at sentence ends, generated piece by piece, and joined with short pauses.
 - The caption used for each message is written to `logs/app.log`. To change the wording, edit `PLAIN_CAPTION`, `EMOTION_SUFFIX` and `WRAP_CAPTIONS` in `irodori.py`.
 
-If Irodori-TTS cannot be used (folder not set or not found, no `.venv`, reference file missing, an unknown `irodori-…` name), the message is marked Failed, the reason is shown in the Irodori-TTS section and written to `logs/app.log`, and Fish Audio models keep working.
+If Irodori-TTS cannot be used (folder not set or not found, no `.venv`, reference file missing, an unknown `irodori-…` name; on macOS: irodori-cpu not found, or no voice file could be made from the chosen recording), the message is marked Failed, the reason is shown in the Irodori-TTS section and written to `logs/app.log`, and Fish Audio models keep working.
 
 ## Sending text
 
@@ -327,7 +360,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.12.0"}
+ "version": "0.13.0"}
 ```
 
 | Field | Meaning |
@@ -447,7 +480,7 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Edit tags… | Tag editor: Add, Rename, Delete, ↑ ↓ to reorder |
 | Voice: Model, Voice (reference_id), Apply, Reset to defaults | Model and voice used from the next message on |
 | Voice list… | Name the voices used so far, or remove them from the list |
-| Irodori-TTS: State, Keep loaded, Release, Irodori-TTS folder, Reference audio | [Local speech](#irodori-tts-speech-made-on-this-pc-optional): whether a model is in VRAM now, how long it stays after its last use (default 10 min), unload it now, where Irodori-TTS is installed, and the audio file that gives it its voice |
+| Irodori-TTS: State, Keep loaded, Release, Irodori-TTS folder, Reference audio | [Local speech](#irodori-tts-speech-made-on-this-pc-optional): whether a model is in VRAM now, how long it stays after its last use (default 10 min), unload it now, where Irodori-TTS is installed, and the audio file that gives it its voice. On macOS the two fields are **irodori-cpu program** and **Voice file**, and it is memory rather than VRAM |
 | Shared folder: Watch, Choose folder…, Check every N s | Read JSON files dropped into a synced folder; which folder; how often to look (1 to 60 seconds). The words after the second checkbox show the state: Off / Choose a folder / Cannot open the folder / Watching |
 | Delete message files older than 1 hour from the folder | Tidy the shared folder. Untick to leave every file in place |
 | Allow commands from the shared folder | Also run [command](#commands-speech-onoff-tags-volume-stop-clear-queue) files dropped into the shared folder. Off by default: with it on, anyone who can write to the folder can unmute this PC |
@@ -497,8 +530,9 @@ Press **Write and speak…** to open a small window where you can type any text 
 | `shared_cleanup` | Delete message files from the shared folder one hour after they were written (default `true`) |
 | `shared_commands` | Run command files dropped into the shared folder (default `false`). Commands over HTTP and WebSocket do not depend on this |
 | `irodori_dir` | Folder where [Irodori-TTS](#irodori-tts-speech-made-on-this-pc-optional) is installed (the one that holds `.venv`). Empty by default: not set up |
-| `irodori_ref_wav` | Reference audio file for the Irodori-TTS voice. Empty by default: the model picks a voice |
-| `irodori_keep_min` | Minutes an Irodori-TTS model stays in VRAM after its last generation (default `10`). `0`: do not keep it, `-1`: keep it always. Other numbers of minutes work too |
+| `irodori_ref_wav` | Reference audio file for the Irodori-TTS voice. Empty by default: the model picks a voice. On macOS: an irodori-cpu voice file (`.voice.gguf`) or a WAVE recording |
+| `irodori_cpu_bin` | macOS only: the [irodori-cpu](#on-macos-irodori-cpu) program. Empty by default: looked for in `PATH` and `~/.local/bin` |
+| `irodori_keep_min` | Minutes an Irodori-TTS model stays in VRAM (on macOS: in memory) after its last generation (default `10`). `0`: do not keep it, `-1`: keep it always. Other numbers of minutes work too |
 
 The last 200 history entries are kept in `history.json`; audio for the most recent 50 is kept in `cache\`. The ids of messages taken from the shared folder are kept in `shared_seen.json` for 7 days.
 
@@ -570,6 +604,7 @@ Read this before you let another machine send to the app.
 | `engine.py` | Queue, Fish Audio request, playback, settings, history |
 | `irodori.py` | Irodori-TTS: starting, keeping and releasing the model process; acting tags to style caption |
 | `irodori_worker.py` | The model process itself. Run by the Python of Irodori-TTS, not by the app's |
+| `irodori_cpu.py` | Irodori on macOS: starting, keeping and releasing `irodori-cpu serve`, and sending text to its API |
 | `ws_server.py` | HTTP and WebSocket server (aiohttp) |
 | `shared_folder.py` | Watches the shared folder and passes new message files to the queue |
 | `commands.py` | The list of commands and the checks on a command message |
@@ -597,7 +632,7 @@ The tests replace Fish Audio and the audio player with fakes: they make no sound
 
 - Windows and macOS only. Linux is not supported: there is no playback code for it.
 - On macOS the volume cannot be changed in the middle of a message.
-- Two ways to make speech: Fish Audio, and Irodori-TTS on this PC. Irodori-TTS was verified on Windows with a CUDA GPU only. Generating speech with it is untested on macOS. What was confirmed on a real Mac is the behavior without it: a message for an `irodori` model fails on its own with the reason shown, and the app and Fish Audio keep working as usual.
+- Two ways to make speech: Fish Audio, and Irodori on this PC. Irodori runs through Irodori-TTS with a CUDA GPU on Windows, and through irodori-cpu on macOS. The Windows route was verified on a real PC. irodori-cpu on macOS was also checked on a real Mac: generating, keeping the model loaded, switching models and the automatic release. What was not checked there (how the window looks, listening by ear, the resident size display and more) is listed under [On macOS: irodori-cpu](#on-macos-irodori-cpu). With neither installed, a message for an `irodori` model fails on its own with the reason shown, and the app and Fish Audio keep working as usual.
 - With Irodori-TTS, an acting tag applies to the whole message, not to the place where it stands, and sound tags such as a sigh become part of the reading style instead of a sound.
 
 ## License

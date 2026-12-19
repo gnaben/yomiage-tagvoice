@@ -6,6 +6,26 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.13.0 (2026-12-19)
+
+Irodori models can now be used on a Mac, through irodori-cpu. Nothing changes on Windows, and nothing needs to be done when updating.
+
+### Added
+
+- **Irodori on macOS, through [irodori-cpu](https://github.com/nyosegawa/irodori-cpu).** On a Mac, a message for an `irodori` model is now made by irodori-cpu on the CPU: no GPU and no Irodori-TTS folder are needed. Install irodori-cpu yourself; the app finds it in `PATH` or `~/.local/bin`, or you can choose it in the Irodori-TTS section (**irodori-cpu program**, saved as the new setting `irodori_cpu_bin`). How to set it up is in the README: [On macOS: irodori-cpu](README.md#on-macos-irodori-cpu).
+- **The same five model names work on a Mac**, so senders need no change. There they stand for irodori-cpu's models: `irodori-mf-int8` is the MeanFlow model (the one to start with), `irodori-pdd4` and `irodori-pdd2` the distilled ones, and `irodori` and `irodori-int8` both the original v5-Small model. The Model drop-down shows this on a Mac.
+- **A voice file for the Mac.** In the Irodori-TTS section, **Voice file** takes an irodori-cpu voice file (`.voice.gguf`) or a WAVE recording of up to 120 seconds, from which the app has irodori-cpu make a voice file once. With none, the model picks the voice and it can change from sentence to sentence.
+- On a Mac, everything else about Irodori works as on Windows: nothing is loaded at startup, only one model is loaded at a time, Keep loaded and Release free the memory (about 1.8 GiB), the State line and `get_status` show what is loaded, acting tags become the reading instructions, and the history shows the generation time. If irodori-cpu is not installed, such a message fails on its own with the reason shown, and Fish Audio keeps working.
+- **[docs/MODELS.md](docs/MODELS.md) has a macOS section**: what each name runs, the start time, speed and memory measured with irodori-cpu v0.2.0 on a MacBook Air (Apple M5, 24 GB, macOS 27.2), and which model to choose on a Mac. For reference it also records irodori-cpu on a Windows PC through WSL2; the app does not use that route, and Irodori on Windows remains the CUDA one.
+
+- **The size of the loaded Irodori model is shown.** While a model is loaded, the State line of the Irodori-TTS section ends with its size, for example "Loaded (irodori-mf-int8), about 3.20 GiB of VRAM" on Windows or "…, about 1.80 GiB of memory" on macOS. On Windows it is the GPU memory PyTorch has reserved in the model's process, updated after loading and after each generation; it is somewhat smaller than the rise `nvidia-smi` shows, because CUDA's own share is not counted. On macOS it is the memory the irodori-cpu process uses, updated about every 10 seconds. When the size cannot be measured, nothing is shown instead of a guess. `get_status` gives the same as `resident_gib` and `resident_kind` inside `irodori`; the two keys are present only while a model is loaded and its size is known, and the rest of the reply is unchanged. This display has not yet been compared with a real GPU's readings or looked at on a real Mac.
+
+### Changed
+
+- The README's limitations and the agent documents now describe Irodori on both systems.
+
+**Checked on a real Mac, in part.** A test copy of this version, taken before the size display was added, ran on a MacBook Air (Apple M5, macOS 27.2) with irodori-cpu v0.2.0 on 2026-12-19. Confirmed: the unit tests, nothing loaded at startup, generating with an acting tag (shown as played in the history, with its generation time and the voice file's name), reusing the loaded model, switching models with only one irodori-cpu process, and the automatic release after the keep time. Not checked: how the window looks, the sound by ear, the Release button, messages without a voice file, making a voice file from a WAVE recording, the message when irodori-cpu is missing, whether irodori-cpu ends when the app exits, and the size display. The details are in the README: [On macOS: irodori-cpu](README.md#on-macos-irodori-cpu). The speed and memory figures in the documents are measurements of irodori-cpu by itself.
+
 ## 0.12.0 (2026-12-19)
 
 The main program has a new file name. **Take care when updating** if the app starts when you log on.

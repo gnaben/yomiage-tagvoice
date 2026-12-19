@@ -6,6 +6,26 @@ yomiage-tagvoice の、バージョンごとの変更点です。新しいもの
 
 バージョンごとに、**追加**・**変更**・**修正**に分けて書いています。「更新するときの注意」と書いたものは、利用者の側で作業が必要な変更です。
 
+## 0.13.0（2026-12-19）
+
+Mac でも、irodori-cpu を通して Irodori 系のモデルを使えるようにしました。Windows の動きは変わりません。更新するときに必要な作業もありません。
+
+### 追加
+
+- **macOS での Irodori（[irodori-cpu](https://github.com/nyosegawa/irodori-cpu) を使用）。** Mac では、`irodori` 系のモデルを指定したメッセージを、irodori-cpu が CPU で作るようになりました。GPU も Irodori-TTS のフォルダも要りません。irodori-cpu は自分で入れてください。アプリは `PATH` と `~/.local/bin` から探します。「Irodori-TTS」の欄の「irodori-cpu の場所」で選ぶこともできます（新しい設定 `irodori_cpu_bin` に保存されます）。準備のしかたは README の [macOS では irodori-cpu を使います](README.ja.md#macos-では-irodori-cpu-を使います) にあります。
+- **5つのモデル名は、Mac でもそのまま使えます。** 送り手の側は何も変えなくてかまいません。Mac では、それぞれ irodori-cpu のモデルになります。`irodori-mf-int8` は MeanFlow 版（最初に使うならこれ）、`irodori-pdd4` と `irodori-pdd2` は蒸留版、`irodori` と `irodori-int8` はどちらも元の v5-Small です。Mac では、モデルのプルダウンの補足もこの内容になります。
+- **Mac 用の声のファイル。** 「Irodori-TTS」の欄の「声のファイル」に、irodori-cpu の voice file（`.voice.gguf`）か、120秒までの録音の WAVE を選べます。WAVE を選んだときは、アプリが irodori-cpu で voice file を1度だけ作ります。選ばないと声はモデル任せになり、文ごとに声が変わることがあります。
+- Mac でも、Irodori のほかの動きは Windows と同じです。起動時には何も載せず、載るモデルは1つだけで、「常駐時間」と「解放」でメモリ（1.8 GiB ほど）を空けられます。「状態」と `get_status` で、いま載っているものが分かります。演技タグは読み方の指示になり、履歴には所要時間が出ます。irodori-cpu が入っていないときは、理由を表示してその1件だけが失敗し、Fish Audio はそのまま使えます。
+- **[docs/MODELS.ja.md](docs/MODELS.ja.md) に macOS の節を足しました。** 名前ごとに動くもの、irodori-cpu v0.2.0 を MacBook Air（Apple M5、24 GB、macOS 27.2）で測った起動時間・速さ・メモリ、Mac での選び方を書いています。参考として、Windows の PC で WSL2 を通して irodori-cpu を動かしたときの数字も載せました。アプリはこの経路を使わず、Windows の Irodori は今までどおり CUDA です。
+
+- **載っている Irodori のモデルの大きさを表示します。** モデルが常駐している間、「Irodori-TTS」の欄の「状態」の後ろに大きさが出ます。Windows では「常駐中（irodori-mf-int8）・VRAM 約3.20 GiB」、macOS では「…・メモリ 約1.80 GiB」のような形です。Windows の値は、推論プロセスの PyTorch が GPU に確保しているメモリで、ロードの直後と生成のたびに更新します。CUDA 自体が使う分は数えないので、`nvidia-smi` で見える増え方より、いくらか小さくなります。macOS の値は、irodori-cpu のプロセスが使っているメモリで、10秒ほどごとに更新します。測れないときは、推測の数字を出さずに、何も表示しません。`get_status` では、`irodori` の中の `resident_gib` と `resident_kind` に同じ内容が入ります。この2つは、モデルが載っていて大きさが分かるときだけ入り、ほかの項目は今までどおりです。この表示は、実際の GPU の表示との突き合わせも、Mac の実機での確認も、まだしていません。
+
+### 変更
+
+- README の「制限」と、エージェント向けの文書を、2つの OS での Irodori に合わせて書き直しました。
+
+**Mac の実機で、一部を確かめました。** サイズの表示を足す前のこのバージョンのテスト用コピーを、2026-12-19 に MacBook Air（Apple M5、macOS 27.2）と irodori-cpu v0.2.0 で動かしました。確認できたこと: 単体テスト、起動時に何も載せないこと、演技タグ付きの生成（履歴に「再生済み」と所要時間、声のファイル名が出る）、載っているモデルの使い回し、モデルの切り替え（irodori-cpu のプロセスは1つだけ）、常駐時間が過ぎたあとの自動の解放。確かめていないこと: ウィンドウの見た目、耳での音の確認、「解放」ボタン、声のファイルが無いときのメッセージ、WAVE からの voice file の作成、irodori-cpu が無いときの表示、アプリの終了で irodori-cpu も終わるかどうか、サイズの表示。詳しくは README の [macOS では irodori-cpu を使います](README.ja.md#macos-では-irodori-cpu-を使います) にあります。文書にある速さとメモリの数字は、irodori-cpu だけで測ったものです。
+
 ## 0.12.0（2026-12-19）
 
 本体のファイル名を変えました。ログオン時に自動で起動している場合は、**更新するときの注意**があります。
