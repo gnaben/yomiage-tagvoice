@@ -55,8 +55,21 @@ A JSON object encoded as UTF-8. Unknown fields are ignored.
 | `model` | string | no | Model for this message only, up to 100 characters: a Fish Audio model, e.g. `drama-3`, `s3-pro`, `s3-pro-free`, or, if the person has set up Irodori-TTS (on a Mac: irodori-cpu) on the speaker machine, `irodori`, `irodori-pdd4`, `irodori-pdd2`, `irodori-int8` or `irodori-mf-int8` (made locally, see below) | The model set in the app |
 | `voice` | string | no | Fish Audio voice `reference_id` for this message only, up to 100 characters. The app also remembers it in the person's voice list, and the history shows which voice each message was spoken in | The voice set in the app |
 | `ts` | string | no | The sender's own timestamp. Stored, not interpreted | The time of receipt |
+| `title` | string | no | A short heading for the history list, e.g. `"Deploy finished"`. Runs of spaces and line breaks become one space, and it is cut at 200 characters. Never read aloud | No heading. A value that is not a string is ignored; the message is still accepted |
+| `from` | string | no | Who is sending: your agent's name, e.g. `"claude-code@build-box"`. Cut at 64 characters. Shown in the detail box of the history. Never read aloud | No sender name. A value that is not a string is ignored |
+| `meta` | object | no | Any JSON object with details the person may want to look up later (job id, branch, URL, ...). Stored as it is and shown as formatted JSON in the detail box. Never read aloud | Nothing is stored. A value that is not a JSON object, or one whose JSON text is longer than 2,000 characters, is ignored (the whole object, not a part of it) |
 
 The whole request body may be at most 64 KB. Keep `text` to a few sentences: it is read aloud.
+
+`title`, `from` and `meta` (since 0.14.0) are for the history, which is the person's log: the speech is the alert, the history is where they look afterwards. They work on every route (HTTP, WebSocket, queue folder, shared folder). A bad value in one of them never causes a rejection, and an app older than 0.14.0 ignores them, so it is always safe to send them.
+
+```json
+{"text": "The nightly build failed in the test step.", "category": "alert",
+ "title": "Nightly build failed", "from": "ci-agent",
+ "meta": {"job": 4182, "branch": "main", "failed_tests": 3}}
+```
+
+The person can edit a row in the history afterwards (its tag, title and text) and have it spoken again, including a row that was filtered out. The app keeps the original text and tag of an edited row. Nothing you send can edit the history.
 
 ### Authentication
 
@@ -160,6 +173,7 @@ Writing a message:
 | `id` | string | recommended | Unique per message: 1 to 64 letters, digits, `.`, `_`, `-`. Generate a UUID. The app speaks each id once | The file name is used to tell messages apart |
 | `text` | string | yes | What to say, at most 2,000 characters | The file is rejected |
 | `category`, `model`, `voice`, `ts` | string | no | Same meaning as in the HTTP request above | Same as above. A value of the wrong type makes the app reject the file |
+| `title`, `from`, `meta` | string, string, object | no | Same meaning as in the HTTP request above | Same as above. A value of the wrong type or over the limit is ignored; the file is still accepted |
 
 Limits and behavior:
 

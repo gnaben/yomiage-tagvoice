@@ -4,6 +4,7 @@
 画面の文字列は i18n.py にあり、言語は画面の Language で切り替える（再起動は要らない）。
 """
 import ctypes
+import json
 import os
 import queue
 import sys
@@ -204,6 +205,7 @@ class App:
         self.tag_editor = None
         self.voice_editor = None
         self.composer = None
+        self.entry_editor = None
         self._vol_job = None
         root.title(eng.APP_TITLE)
         root.geometry("1230x890")
@@ -411,7 +413,7 @@ class App:
         cols = ("time", "category", "source", "ip", "model", "voice", "gen_time", "status", "text")
         self.tree = ttk.Treeview(hist, columns=cols, show="headings", selectmode="browse")
         for col, width in (("time", 130), ("category", 90), ("source", 84), ("ip", 100),
-                           ("model", 150), ("voice", 110), ("gen_time", 120), ("status", 134),
+                           ("model", 150), ("voice", 110), ("gen_time", 120), ("status", 150),
                            ("text", 300)):
             self.tree.heading(col, text=t("col." + col))
             if col == "gen_time":
@@ -419,10 +421,20 @@ class App:
             self.tree.column(col, width=width, stretch=(col == "text"))
         sb = ttk.Scrollbar(hist, command=self.tree.yview)
         self.tree.configure(yscrollcommand=sb.set)
-        # 選んだ行の原文を、タグも改行もそのまま全文で見せる欄
-        self.detail = tk.Text(hist, height=4, wrap="char", state="disabled",
-                              font=(FONT, 10), relief="solid", borderwidth=1)
-        self.detail.pack(side="bottom", fill="x", pady=(6, 0))
+        # 選んだ行の本文を、タグも改行もそのまま全文で見せる欄。見出し・送信者・meta と、編集前の本文もここに出す
+        detail_box = ttk.Frame(hist)
+        detail_box.pack(side="bottom", fill="x", pady=(6, 0))
+        self.edit_button = ttk.Button(detail_box, text=t("edit.open"), command=self.open_entry_editor,
+                                      state="disabled")
+        self.edit_button.pack(side="right", anchor="n", padx=(6, 0))
+        tip(self, self.edit_button, "tip.edit.open")
+        detail_sb = ttk.Scrollbar(detail_box)
+        detail_sb.pack(side="right", fill="y")
+        self.detail = tk.Text(detail_box, height=6, wrap="char", state="disabled",
+                              font=(FONT, 10), relief="solid", borderwidth=1,
+                              yscrollcommand=detail_sb.set)
+        self.detail.pack(side="left", fill="x", expand=True)
+        detail_sb.config(command=self.detail.yview)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.show_detail())
         sb.pack(side="right", fill="y")
         self.tree.pack(fill="both", expand=True)
@@ -430,12 +442,7 @@ class App:
         self.tips.append(Tooltip(self.tree, self.tree_tip))
         tip(self, self.detail, "tip.detail")
         self.menu = tk.Menu(root, tearoff=False)
-        self.menu.add_command(label=t("menu.replay"), command=self.on_replay)
-        self.menu.add_command(label=t("menu.regen"), command=self.on_regen)
-        self.menu.add_separator()
-        self.menu.add_command(label=t("menu.copy"), command=self.on_copy_text)
-        self.menu.add_command(label=t("menu.export"), command=self.on_export)
-        self.export_index = self.menu.index("end")
+        self.fill_menu()
         for sequence in RIGHT_CLICKS:
             self.tree.bind(sequence, self.on_right_click)
 
@@ -460,11 +467,12 @@ class App:
         draft = self.composer.snapshot() if self.window_open(self.composer) else None
         editing_tags = self.window_open(self.tag_editor)
         editing_voices = self.window_open(self.voice_editor)
+        editing_entry = self.entry_editor.snapshot() if self.window_open(self.entry_editor) else None
         # 書きかけの欄も持ち越す
         typed = (self.model.get(), self.voice_field.typed(), self.regen_model.get(), self.regen_voice.typed())
         for w in self.root.winfo_children():  # 小窓とメニューも子なので、一緒に消える
             w.destroy()
-        self.tag_editor = self.voice_editor = self.composer = None
+        self.tag_editor = self.voice_editor = self.composer = self.entry_editor = None
         self.build()
         self.model.set(typed[0])
         self.voice_field.set_voice(typed[1])
@@ -479,6 +487,10 @@ class App:
             self.open_tag_editor()
         if editing_voices:
             self.open_voice_editor()
+        if editing_entry is not None:
+            self.open_entry_editor(editing_entry["id"])
+            if self.window_open(self.entry_editor):
+                self.entry_editor.restore(editing_entry)
 
     def tree_tip(self):
         """履歴の、マウスの下にある場所の説明。見出しなら列の意味、行なら使える操作。"""
@@ -572,6 +584,23 @@ class App:
             self.voice_editor.win.lift()
             return
         self.voice_editor = VoiceEditor(self.root, self.engine)
+
+    def open_entry_editor(self, entry_id=None):
+        """履歴の1件（指定が無ければ、選んでいる行）の編集の小窓を開く。コマンドの行は開かない。"""
+        with self.engine.lock:
+            entry = next((h for h in self.engine.history if h["id"] == entry_id), None)
+        if entry_id is None:
+            entry = self.selected_entry()
+        if entry is None:
+            self.set_note("note.select_row")
+            return
+        if entry.get("kind") == "command":
+            self.set_note("note.edit_command")
+            return
+        if self.window_open(self.entry_editor):  # 一度に開くのは1つ
+            self.entry_editor.win.destroy()
+        self.set_note()
+        self.entry_editor = EntryEditor(self.root, self.engine, entry, self.set_note)
 
     def on_preset(self, _event=None):
         chosen = dict(self.presets).get(self.preset.get())
@@ -832,9 +861,39 @@ class App:
         if not row:
             return
         self.tree.selection_set(row)  # 右クリックした行を選んでからメニューを出す
+        self.fill_menu(self.selected_entry())
         has_audio = self.engine.audio_path(row) is not None
         self.menu.entryconfigure(self.export_index, state="normal" if has_audio else "disabled")
         self.menu.tk_popup(event.x_root, event.y_root)
+
+    def fill_menu(self, entry=None):
+        """右クリックのメニューを、その行に合わせて作り直す。コマンドの行には、読み上げと編集を出さない。"""
+        speech = not (entry and entry.get("kind") == "command")
+        self.menu.delete(0, "end")
+        self.menu.add_command(label=t("menu.replay"), command=self.on_replay)
+        if speech:
+            self.menu.add_command(label=t("menu.speak_now"), command=self.on_speak_now)
+        self.menu.add_command(label=t("menu.regen"), command=self.on_regen)
+        self.menu.add_separator()
+        if speech:
+            self.menu.add_command(label=t("menu.edit"), command=self.open_entry_editor)
+        self.menu.add_command(label=t("menu.copy"), command=self.on_copy_text)
+        self.menu.add_command(label=t("menu.export"), command=self.on_export)
+        self.export_index = self.menu.index("end")
+
+    def on_speak_now(self):
+        """選んだ行を、今すぐ1回読み上げる。フィルタで落ちた行・OFF 中に破棄した行にも使える。
+
+        発話 OFF やタグのフィルタには関係なく鳴り、その設定は変えない（engine.replay と同じ処理）。
+        """
+        entry = self.selected_entry()
+        if entry is None:
+            self.set_note("note.select_row")
+        elif entry.get("kind") == "command":
+            self.set_note("note.speak_command")
+        else:
+            self.set_note()
+            self.engine.speak_now(entry["id"])
 
     def selected_entry(self):
         sel = self.tree.selection()
@@ -846,8 +905,27 @@ class App:
         self.detail.config(state="normal")
         self.detail.delete("1.0", "end")
         if entry:
-            self.detail.insert("1.0", entry["text"])
+            self.detail.insert("1.0", self.detail_text(entry))
         self.detail.config(state="disabled")
+        editable = bool(entry) and entry.get("kind") != "command"
+        self.edit_button.config(state="normal" if editable else "disabled")
+
+    def detail_text(self, entry):
+        """詳細の欄に出す文字列。見出し・送信者・編集の印、本文、編集前の本文、meta の順。"""
+        head = []
+        if entry.get("title"):
+            head.append(t("detail.title", title=entry["title"]))
+        if entry.get("from"):
+            head.append(t("detail.from", sender=entry["from"]))
+        if entry.get("edited"):
+            head.append(t("detail.edited", time=entry.get("edited_at") or t("dash")))
+        parts = head + [entry["text"]]
+        if entry.get("edited") and isinstance(entry.get("original_text"), str):
+            tag = self.engine.category_label(entry.get("original_category") or entry["category"])
+            parts += ["", t("detail.original", tag=tag), entry["original_text"]]
+        if isinstance(entry.get("meta"), dict):
+            parts += ["", t("detail.meta"), json.dumps(entry["meta"], ensure_ascii=False, indent=2)]
+        return "\n".join(parts)
 
     def on_copy_text(self):
         """選んだ履歴の原文（演技タグも改行も含む全文）をコピーする。"""
@@ -949,7 +1027,19 @@ class App:
     @staticmethod
     def status_label(h):
         key = "status." + str(h.get("status"))
-        return t(key) if key in i18n.STRINGS else str(h.get("status"))
+        label = t(key) if key in i18n.STRINGS else str(h.get("status"))
+        # あとから本文・タグ・見出しを書き換えた行は、一覧で分かるようにする
+        return t("status.edited_mark", status=label) if h.get("edited") else label
+
+    @staticmethod
+    def text_label(h):
+        """「テキスト」の列。本文をそのまま全文（<whisper> などのタグも）。1行の欄なので改行だけ空白にする。
+
+        送り手が見出し（title）を付けたものは、詳細を開かなくても見えるように先頭に出す。
+        """
+        text = h["text"].replace("\r", "").replace("\n", " ")
+        title = h.get("title")
+        return t("history.titled", title=title, text=text) if isinstance(title, str) and title else text
 
     def refresh_history(self):
         sel = self.tree.selection()
@@ -972,12 +1062,12 @@ class App:
                     self.voice_label(h, voices),
                     self.gen_time_label(h),
                     self.status_label(h),
-                    # 原文をそのまま全文（<whisper> などのタグも）。1行の欄なので改行だけ空白にする
-                    h["text"].replace("\r", "").replace("\n", " "),
+                    self.text_label(h),
                 ),
             )
         if sel and self.tree.exists(sel[0]):
             self.tree.selection_set(sel[0])
+        self.show_detail()  # 編集した直後など、選んだままの行の中身が変わっていることがある
 
     def refresh_voice_column(self):
         """声の名前が変わったとき、「声」の列だけを書き直す（選んだ行とスクロールの位置は保つ）。"""
@@ -1173,6 +1263,104 @@ class Composer:
             self.note.config(text=str(e), foreground="#b00020")
             return
         self.note.config(text=t("composer.sent"), foreground="#555555")
+
+
+class EntryEditor:
+    """履歴の1件の、タグ・タイトル・本文を編集する小窓。
+
+    保存するとエンジンが元の本文とタグを控える（engine.edit_entry）。「保存して読み上げる」は、
+    保存したうえで、その1件をフィルタに関係なく今すぐ読み上げる。
+    """
+
+    def __init__(self, parent, engine, entry, set_note=lambda *a, **k: None):
+        self.engine = engine
+        self.entry_id = entry["id"]
+        self.set_note = set_note  # メイン画面の一言（保存の結果を出す）
+        self.tips = []
+        self.win = tk.Toplevel(parent)
+        self.win.title(t("edit.title"))
+        self.win.geometry("680x400")
+        self.win.minsize(480, 300)
+        self.win.transient(parent)
+        frame = ttk.Frame(self.win, padding=8)
+        frame.pack(fill="both", expand=True)
+
+        # 下の段から先に置く（窓を縮めても、ボタンが隠れないように）
+        buttons = ttk.Frame(frame)
+        buttons.pack(side="bottom", fill="x", pady=(8, 0))
+        tip(self, ttk.Button(buttons, text=t("edit.save"), command=self.save),
+            "tip.edit.save").pack(side="left")
+        tip(self, ttk.Button(buttons, text=t("edit.save_speak"), command=lambda: self.save(speak=True)),
+            "tip.edit.save_speak").pack(side="left", padx=4)
+        ttk.Button(buttons, text=t("cancel"), command=self.win.destroy).pack(side="right")
+        self.note = ttk.Label(frame, text="", foreground="#b00020", wraplength=640)
+        self.note.pack(side="bottom", fill="x", pady=(6, 0))
+        ttk.Label(frame, text=t("edit.hint"), foreground="#555555",
+                  wraplength=640).pack(side="bottom", fill="x", pady=(6, 0))
+
+        form = ttk.Frame(frame)
+        form.pack(side="top", fill="x")
+        ttk.Label(form, text=t("edit.tag")).pack(side="left")
+        labels = engine.category_labels()
+        self.keys = list(labels)
+        self.category = tk.StringVar()
+        self.category_combo = ttk.Combobox(form, textvariable=self.category, state="readonly", width=14,
+                                           values=list(labels.values()))
+        self.category_combo.pack(side="left", padx=(4, 10))
+        tip(self, self.category_combo, "tip.edit.tag")
+        # 消されたタグの行は、キーがそのまま出る。選び直さなければ、タグは元のまま
+        self.category.set(labels.get(entry["category"], engine.category_label(entry["category"])))
+        ttk.Label(form, text=t("edit.heading")).pack(side="left")
+        self.title = tk.StringVar(value=entry.get("title") or "")
+        heading = ttk.Entry(form, textvariable=self.title)
+        heading.pack(side="left", fill="x", expand=True, padx=(4, 0))
+        tip(self, heading, "tip.edit.heading")
+
+        ttk.Label(frame, text=t("edit.text")).pack(side="top", anchor="w", pady=(8, 2))
+        box = ttk.Frame(frame)
+        box.pack(side="top", fill="both", expand=True)
+        sb = ttk.Scrollbar(box)
+        sb.pack(side="right", fill="y")
+        self.text = tk.Text(box, height=8, wrap="char", undo=True, font=(FONT, 11), yscrollcommand=sb.set)
+        self.text.pack(side="left", fill="both", expand=True)
+        sb.config(command=self.text.yview)
+        self.text.insert("1.0", entry["text"])
+        self.text.edit_reset()  # 最初の中身を、元に戻す（Ctrl+Z）で消せないように
+        self.text.focus_set()
+
+    def category_key(self):
+        """選んでいるタグのキー。選び直していない（一覧に無い表示のまま）なら None。"""
+        i = self.category_combo.current()
+        return self.keys[i] if 0 <= i < len(self.keys) else None
+
+    def snapshot(self):
+        """言語の切り替えで窓を作り直すときに、書きかけの中身を持ち越す。"""
+        return {"id": self.entry_id, "text": self.text.get("1.0", "end-1c"),
+                "category": self.category_key(), "title": self.title.get()}
+
+    def restore(self, draft):
+        self.text.delete("1.0", "end")
+        self.text.insert("1.0", draft["text"])
+        labels = self.engine.category_labels()
+        if draft["category"] in labels:
+            self.category.set(labels[draft["category"]])
+        self.title.set(draft["title"])
+
+    def save(self, speak=False):
+        """保存する。speak なら、続けてその1件を今すぐ読み上げる（フィルタの設定は変えない）。"""
+        try:
+            changed = self.engine.edit_entry(
+                self.entry_id, text=self.text.get("1.0", "end-1c"),
+                category=self.category_key(), title=self.title.get(),
+            )
+        except ValueError as e:
+            self.note.config(text=str(e))
+            return False
+        if speak:
+            self.engine.speak_now(self.entry_id)
+        self.set_note("note.edited" if changed else "note.edit_unchanged")
+        self.win.destroy()
+        return True
 
 
 class TagEditor:

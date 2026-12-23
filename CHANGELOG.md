@@ -6,6 +6,27 @@ What changed in each version of yomiage-tagvoice, newest first. The version you 
 
 Each version lists what was **Added**, **Changed** or **Fixed**. "Take care when updating" marks the few changes that need you to do something.
 
+## 0.14.0 (2026-12-23)
+
+The history becomes a log you can correct and pick up from later: edit a row, speak a message that was filtered out, and see a title, a sender name and extra details that the sender attached. Nothing needs to be done when updating, and senders need no change.
+
+### Added
+
+- **Edit a history row.** Select a row and press the new **Edit…** button beside the box under the history, or right-click the row and choose **Edit…**. You can change its tag, its title and its text. Double-click still replays. Command rows cannot be edited.
+- **The original is kept.** The first time a row is edited, the app stores its original text and tag (`original_text` and `original_category` in `history.json`, with `edited` and `edited_at`) and does not overwrite them on later edits. An edited row says "· edited" in the Status column, and the box under the history shows when it was edited and the original text and tag.
+- **The edited text is what is spoken afterwards.** When the text changes, the cached audio of that row is discarded, so old audio is never played for new text; the next play generates it again. Changing only the tag or the title keeps the audio.
+- **Save and speak.** The edit window has a second button that saves and then speaks that one row once, right away, whatever the tag filter, the speech switch and the row's status ("Filtered out", "Discarded (speech off)") are. The filter settings are not changed. So a message that arrived as chat and turned out to be a question can be retagged and heard.
+- **Speak now** in the right-click menu does the same without editing, on any row that is not a command.
+- **Optional `title`, `from` and `meta` in a message**, on every route (HTTP, WebSocket, queue folder, shared folder). `title` is a short heading (up to 200 characters; longer ones are cut), `from` the sender's name (up to 64 characters), and `meta` a JSON object with any extra details (ignored when its JSON text is longer than 2,000 characters). None of them is read aloud. A value of the wrong type is ignored and the message is still accepted, so existing senders keep working.
+- **The title is visible in the history list**, in front of the text (`«title» text`). The box under the history shows the title, the sender's name and `meta` as formatted JSON.
+- [AGENTS.md](AGENTS.md) and the README describe the new fields for agents that send messages.
+
+### Changed
+
+- The box under the history is two lines taller and has a scroll bar, because it now shows more than the text.
+- A row made by **Replay with another model or voice** carries the title, sender name and `meta` of the row it was made from.
+- `history.json` written by earlier versions loads as before: rows without the new fields are treated as not edited, with no title, sender or `meta`.
+
 ## 0.13.0 (2026-12-19)
 
 Irodori models can now be used on a Mac, through irodori-cpu. Nothing changes on Windows, and nothing needs to be done when updating.

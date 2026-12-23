@@ -108,6 +108,34 @@ STRINGS = {
     "menu.regen": {"ja": "モデルや声を変えて再生", "en": "Replay with another model or voice"},
     "menu.copy": {"ja": "テキストをコピー", "en": "Copy text"},
     "menu.export": {"ja": "MP3に書き出す…", "en": "Export as MP3…"},
+    "menu.speak_now": {"ja": "今すぐ読み上げる", "en": "Speak now"},
+    "menu.edit": {"ja": "編集…", "en": "Edit…"},
+    # ---- 履歴の編集 ----
+    "edit.open": {"ja": "編集…", "en": "Edit…"},
+    "edit.title": {"ja": "履歴を編集", "en": "Edit history entry"},
+    "edit.tag": {"ja": "タグ", "en": "Tag"},
+    "edit.heading": {"ja": "タイトル", "en": "Title"},
+    "edit.text": {"ja": "本文", "en": "Text"},
+    "edit.save": {"ja": "保存", "en": "Save"},
+    "edit.save_speak": {"ja": "保存して読み上げる", "en": "Save and speak"},
+    "cancel": {"ja": "キャンセル", "en": "Cancel"},
+    "edit.hint": {
+        "ja": "初めて保存したときに、元の本文とタグを控えます。本文を変えると、音声は次の再生で作り直します。",
+        "en": "The first save keeps the original text and tag. If the text changes, the audio is made again on the next play.",
+    },
+    "note.edited": {"ja": "編集を保存しました", "en": "Edit saved"},
+    "note.edit_unchanged": {"ja": "変更はありません", "en": "Nothing was changed"},
+    "note.edit_command": {"ja": "コマンドの行は編集できません", "en": "A command row cannot be edited"},
+    "note.speak_command": {"ja": "コマンドの行は読み上げられません", "en": "A command row cannot be spoken"},
+    # 一覧の「状態」の列で、編集した行に付ける印 / 「テキスト」の列で、見出しのある行の出し方
+    "status.edited_mark": {"ja": "{status}・編集済み", "en": "{status} · edited"},
+    "history.titled": {"ja": "【{title}】{text}", "en": "«{title}» {text}"},
+    # 選んだ行の詳細の欄
+    "detail.title": {"ja": "タイトル: {title}", "en": "Title: {title}"},
+    "detail.from": {"ja": "送信者: {sender}", "en": "From: {sender}"},
+    "detail.edited": {"ja": "編集済み（{time}）", "en": "Edited ({time})"},
+    "detail.original": {"ja": "── 編集前の本文（元のタグ: {tag}）──", "en": "── Original text (original tag: {tag}) ──"},
+    "detail.meta": {"ja": "── meta ──", "en": "── meta ──"},
     "export.title": {"ja": "MP3に書き出す", "en": "Export as MP3"},
     "export.no_audio": {
         "ja": "この履歴の音声は残っていません。\n一度再生して音声を作ってから、書き出してください。",
@@ -552,21 +580,52 @@ STRINGS = {
     },
     "tip.col.status": {
         "ja": "結果。「フィルタ除外」「OFF中で破棄」は読み上げなかったもの（あとから再生できます）。"
+              "「編集済み」は、あとから本文・タグ・タイトルを書き換えた行。"
               "「失敗」は Fish Audio か再生のエラーで、理由は logs/app.log にあります。",
         "en": "Outcome. 'Filtered out' and 'Discarded (speech off)' were not spoken (you can play them later). "
+              "'edited' marks a row whose text, tag or title was changed afterwards. "
               "'Failed' is a Fish Audio or playback error; the reason is in logs/app.log.",
     },
     "tip.col.text": {
-        "ja": "届いた原文（演技タグもそのまま）。読み上げる前に、URL・絵文字・Markdown の記号は取り除きます。",
-        "en": "The original text, acting tags included. URLs, emoji and Markdown decoration are removed before speaking.",
+        "ja": "本文（演技タグもそのまま）。送り手がタイトルを付けたものは、先頭に【タイトル】が付きます。"
+              "読み上げる前に、URL・絵文字・Markdown の記号は取り除きます。",
+        "en": "The text, acting tags included. When the sender gave a title, it comes first in «title». "
+              "URLs, emoji and Markdown decoration are removed before speaking.",
     },
     "tip.row": {
-        "ja": "ダブルクリックで再生。右クリックで、再生／モデルや声を変えて再生／テキストをコピー／MP3に書き出す。",
-        "en": "Double-click to replay. Right-click for Replay, Replay with another model or voice, Copy text and Export as MP3.",
+        "ja": "ダブルクリックで再生。右クリックで、再生／今すぐ読み上げる／モデルや声を変えて再生／編集／"
+              "テキストをコピー／MP3に書き出す。",
+        "en": "Double-click to replay. Right-click for Replay, Speak now, Replay with another model or voice, "
+              "Edit, Copy text and Export as MP3.",
     },
     "tip.detail": {
-        "ja": "履歴で選んだ行の原文を、タグも改行もそのまま全文で表示します。",
-        "en": "The full original text of the selected history row, with its tags and line breaks.",
+        "ja": "履歴で選んだ行の本文を、タグも改行もそのまま全文で表示します。"
+              "送り手が付けたタイトル・送信者・meta と、編集した行の編集前の本文もここに出ます。",
+        "en": "The full text of the selected history row, with its tags and line breaks. "
+              "The sender's title, name and meta, and the original text of an edited row, are shown here too.",
+    },
+    "tip.edit.open": {
+        "ja": "選んだ行のタグ・タイトル・本文を編集します。元の本文とタグは控えが残ります。コマンドの行は編集できません。",
+        "en": "Edit the tag, title and text of the selected row. The original text and tag are kept. "
+              "Command rows cannot be edited.",
+    },
+    "tip.edit.tag": {
+        "ja": "この行のタグを付け替えます。フィルタの ON/OFF の設定は変わりません。",
+        "en": "Change this row's tag. The filter's on/off settings do not change.",
+    },
+    "tip.edit.heading": {
+        "ja": "一覧に出る短い見出し（200文字まで）。空にすると消えます。読み上げには使いません。",
+        "en": "A short heading shown in the list (up to 200 characters). Leave it empty to remove it. It is not spoken.",
+    },
+    "tip.edit.save": {
+        "ja": "保存だけします。読み上げません。",
+        "en": "Save only. Nothing is spoken.",
+    },
+    "tip.edit.save_speak": {
+        "ja": "保存して、この1件を今すぐ1回読み上げます。発話 OFF・タグのフィルタ・元の状態に関係なく鳴ります"
+              "（フィルタの設定は変えません）。",
+        "en": "Save, then speak this one entry once, right now. It plays whatever the speech switch, "
+              "the tag filter and the row's status are (the filter settings are not changed).",
     },
     "tip.ws_status": {
         "ja": "HTTP と WebSocket の受け口の状態。待ち受けるアドレスとポートは settings.json の ws_host / ws_port で"
@@ -642,6 +701,13 @@ STRINGS = {
     },
     "err.empty_text": {"ja": "文章が空です", "en": "The text is empty"},
     "err.no_audio": {"ja": "この履歴の音声は残っていません", "en": "The audio for this entry is no longer cached"},
+    "err.edit_missing": {"ja": "この行は履歴にもうありません", "en": "This row is no longer in the history"},
+    "err.edit_command": {"ja": "コマンドの行は編集できません", "en": "A command row cannot be edited"},
+    "err.edit_busy": {
+        "ja": "いま生成中・再生中の行は編集できません。終わってから保存してください",
+        "en": "This row is being generated or played. Save again when it has finished",
+    },
+    "err.edit_tag": {"ja": "登録されていないタグです", "en": "That tag is not registered"},
     # ---- 既定のタグの表示名 ----
     "cat.report": {"ja": "定期報告", "en": "Report"},
     "cat.chat": {"ja": "雑談", "en": "Chat"},

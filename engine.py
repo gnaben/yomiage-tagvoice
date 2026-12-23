@@ -30,7 +30,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 # ==== ここから: この置き場所ごとに変えてよい値 ====
 # アプリの名前とバージョン。バージョンはここだけで管理する（ウィンドウのタイトルとログに出る）。
 APP_NAME = "yomiage-tagvoice"
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 # 二重起動を見つけるための名前（Windows）、MP3 の既定ファイル名の頭、再生に使う内部の名前（Windows）
 MUTEX_NAME = "Local\\YomiageTagvoice"
 EXPORT_PREFIX = "voice"
@@ -102,6 +102,10 @@ VOICE_NAME_MAX = 40
 # 声のリストの上限。送り手が違う ID を送り続けても、settings.json が膨らみ続けないようにする
 VOICE_LIST_MAX = 100
 CACHE_MAX = 50
+# 送り手が付けられる任意の項目の上限: 見出し（title）・送信者名（from）の文字数と、meta を JSON にしたときの文字数
+TITLE_MAX = 200
+SENDER_MAX = 64
+META_MAX = 2000
 DONE_KEEP_SEC = 7 * 24 * 3600
 
 DEFAULT_SETTINGS = {
@@ -196,8 +200,51 @@ def add_to_voice_list(voices, voice):
     return True
 
 
+def clean_title(value):
+    """見出し（title）を整える。空白と改行は1つの空白にまとめ、TITLE_MAX 文字で切る。使えなければ None。"""
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.split())[:TITLE_MAX].strip() or None
+
+
+def clean_sender(value):
+    """送信者名（from）を整える。title と同じ整え方で、SENDER_MAX 文字で切る。使えなければ None。"""
+    if not isinstance(value, str):
+        return None
+    return " ".join(value.split())[:SENDER_MAX].strip() or None
+
+
+def clean_meta(value):
+    """補足情報（meta）。JSON のオブジェクト（dict）だけをそのまま返す。
+
+    dict でないもの、JSON にできないもの、JSON にして META_MAX 文字を超えるものは None（無視）。
+    """
+    if not isinstance(value, dict):
+        return None
+    try:
+        size = len(json.dumps(value, ensure_ascii=False))
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return value if size <= META_MAX else None
+
+
+def optional_fields(msg):
+    """メッセージの任意の項目 title / from / meta を取り出す。{"title", "sender", "meta"} を返す。
+
+    型が違うもの・大きすぎるものは、エラーにせず無い（None）ものとして扱う（今ある送り手を壊さない）。
+    """
+    return {
+        "title": clean_title(msg.get("title")),
+        "sender": clean_sender(msg.get("from")),
+        "meta": clean_meta(msg.get("meta")),
+    }
+
+
 def normalize_message(msg):
-    """受け取った {text, category, ts} を検査して整える。だめなら ValueError。"""
+    """受け取った {text, category, ts} を検査して整える。だめなら ValueError。
+
+    任意の title / from / meta は、使える形のものだけ残す（だめなものは黙って落とす）。
+    """
     if message_type(msg) == TYPE_COMMAND:  # コマンドは発話のキューには入れない
         raise ValueError("a command cannot be queued as speech")
     if not isinstance(msg.get("text"), str) or not msg["text"].strip():
@@ -213,6 +260,11 @@ def normalize_message(msg):
     for key in ("model", "voice"):
         if optional_name(msg.get(key)):
             out[key] = optional_name(msg[key])
+    # 任意: 見出し・送信者名・補足情報。履歴に残すだけで、読み上げには使わない
+    extra = optional_fields(msg)
+    for key, name in (("title", "title"), ("from", "sender"), ("meta", "meta")):
+        if extra[name] is not None:
+            out[key] = extra[name]
     return out
 
 _log_lock = threading.Lock()
@@ -455,6 +507,7 @@ class Engine:
         self._quit = threading.Event()
         self._thread = None
         self._seq = 0
+        self._speaking = None  # いま生成中・再生中の履歴の id（その間は edit_entry を断る）
 
     # ---- 設定 ----
     @staticmethod
@@ -754,7 +807,65 @@ class Engine:
         log(self.base, f"command refused via {source} from {clean_ip(ip) or 'unknown'}: {describe(cmd)} ({why})")
 
     def replay(self, entry_id):
+        """履歴の1件を鳴らす。画面で自分で押すものなので、発話 OFF・タグのフィルタ・元の状態
+        （filtered / discarded_off）には関係なく鳴らす。音声が残っていなければ作る。"""
         self._replays.put((time.time(), entry_id, None))
+
+    # 「今すぐ読み上げる」（フィルタで落ちた行をあとから声にする）。中身は replay と同じで、
+    # タグの ON/OFF の設定は変えない。
+    speak_now = replay
+
+    def edit_entry(self, entry_id, text=None, category=None, title=None):
+        """履歴の1件の本文・タグ・見出しを書き換える。変わったら True、何も変わらなければ False。
+
+        None を渡した項目はそのまま。title は空の文字列で消せる。だめなら ValueError。
+        初めて編集したときに、元の本文とタグを original_text / original_category に残す（以後は
+        上書きしない）。本文が変わったら、残っていた音声は古い本文のものなので外す（次の再生で作り直す）。
+        """
+        stale = None
+        with self.lock:
+            entry = next((h for h in self.history if h["id"] == entry_id), None)
+            if entry is None:
+                raise ValueError(i18n.t("err.edit_missing"))
+            if entry.get("kind") == "command":
+                raise ValueError(i18n.t("err.edit_command"))
+            if entry["id"] == self._speaking:
+                # いま作っている・鳴らしている音声が、書き換えた後の本文に付いてしまうのを防ぐ
+                raise ValueError(i18n.t("err.edit_busy"))
+            changes = {}
+            if text is not None:
+                if not isinstance(text, str) or not text.strip():
+                    raise ValueError(i18n.t("err.empty_text"))
+                if text.strip() != entry["text"]:
+                    changes["text"] = text.strip()
+            if category is not None:
+                if category not in self.settings["category_labels"]:
+                    raise ValueError(i18n.t("err.edit_tag"))
+                if category != entry["category"]:
+                    changes["category"] = category
+            if title is not None:
+                new_title = clean_title(title)
+                if new_title != entry.get("title"):
+                    changes["title"] = new_title
+            if not changes:
+                return False
+            if not entry.get("edited"):
+                entry["original_text"] = entry["text"]
+                entry["original_category"] = entry["category"]
+            if "text" in changes and entry.get("audio"):
+                stale, entry["audio"] = entry["audio"], None
+            entry.update(changes)
+            entry["edited"] = True
+            entry["edited_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        if stale:
+            try:
+                os.remove(os.path.join(self.cache_dir, stale))
+            except OSError:
+                pass
+        self._save_history()
+        log(self.base, f"history edited [{entry['category']}] ({', '.join(sorted(changes))})"
+                       f" {entry['text'][:40]!r}")
+        return True
 
     def compose(self, text, category=None, model=None):
         """アプリの画面で書いた文章を生成して再生する。履歴の id を返す。だめなら ValueError。
@@ -875,7 +986,7 @@ class Engine:
         self.events.put(("state", state, self.pending))
 
     def _add_history(self, text, category, status, source, ip=None, audio=None,
-                     req_model=None, req_voice=None, kind=None):
+                     req_model=None, req_voice=None, kind=None, title=None, sender=None, meta=None):
         with self.lock:  # 画面のスレッドからも呼ばれるので、番号は鍵の中で進める
             self._seq += 1
             seq = self._seq
@@ -895,6 +1006,10 @@ class Engine:
             # 送り手がメッセージで指定してきたモデルと声（無ければ None で、設定の値を使う）
             "req_model": req_model,
             "req_voice": req_voice,
+            # 送り手が付けてきた見出し・送信者名・補足情報（無ければ None）。読み上げには使わない
+            "title": title,
+            "from": sender,
+            "meta": meta,
             "text": text,
             "status": status,
             "audio": audio,
@@ -994,6 +1109,8 @@ class Engine:
                     "req_model": optional_name(msg.get("model")),
                     "req_voice": optional_name(msg.get("voice")),
                 }
+                # ここは誰でも書ける場所なので、任意の項目もここでもう一度検査する
+                req.update(optional_fields(msg))
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log(self.base, f"bad queue file {name}: {type(e).__name__}: {e}")
                 self._move_done(path, suffix=".bad")
@@ -1049,6 +1166,7 @@ class Engine:
         entry = self._add_history(
             src["text"], src["category"], "waiting", src.get("source"), src.get("ip"),
             req_model=model, req_voice=req_voice,
+            title=src.get("title"), sender=src.get("from"), meta=src.get("meta"),
         )
         entry["regen_of"] = src["id"]  # 履歴で元の発話と区別するための印
         self._speak(entry, asked)
@@ -1060,6 +1178,8 @@ class Engine:
         時間も入る。残っていた音声を鳴らしたときは、その音声を作ったときの所要時間を残す。
         """
         self._stop_play.clear()
+        with self.lock:  # ここから終わるまで、この行は編集できない（edit_entry）
+            self._speaking = entry["id"]
         audio = entry.get("audio")
         path = os.path.join(self.cache_dir, audio) if audio else None
         try:
@@ -1124,6 +1244,8 @@ class Engine:
         except Exception as e:
             self._set_status(entry, "failed")
             log(self.base, f"speak failed: {type(e).__name__}: {e}")
+        finally:
+            self._speaking = None
 
     def _local_tts(self, texts, caption, path, model):
         """Irodori-TTS で作って、Fish Audio のものと同じ opus にして path に保存する。失敗は例外。"""

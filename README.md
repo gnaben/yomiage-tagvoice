@@ -32,7 +32,7 @@ This app was called **ai-voice-speaker** until version 0.3.0, and the old reposi
 
 The window is in English or Japanese; see [Language](#language).
 
-The version is shown in the window title (`yomiage-tagvoice v0.13.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+The version is shown in the window title (`yomiage-tagvoice v0.14.0`) and in the log at startup. It is defined in one place, `VERSION` in `engine.py`. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -251,6 +251,16 @@ A message is a JSON object. Only `text` is required.
 | `voice` | Voice `reference_id` for this message only. It is also added to the app's [voice list](#the-voice-list) | The voice set in the app |
 | `ts` | Sender's timestamp, any string | Time of receipt |
 | `id` | Unique id of the message. Used only by the [shared folder](#4-shared-folder-google-drive-and-the-like) route, to speak each file once | The file name |
+| `title` | A short heading, shown in the history list in front of the text. Up to 200 characters (longer ones are cut). Not spoken | No heading |
+| `from` | The sender's name, for example the agent's name. Up to 64 characters (longer ones are cut). Shown in the box under the history. Not spoken | No sender name |
+| `meta` | A JSON object with any extra details. Stored as it is and shown as formatted JSON in the box under the history. Not spoken | Nothing is stored |
+
+`title`, `from` and `meta` are optional notes for the history; they work on all four routes. A value of the wrong type (`title` or `from` that is not a string, `meta` that is not a JSON object) or a `meta` whose JSON text is longer than 2,000 characters is ignored, and the message is still accepted and spoken.
+
+```json
+{"text": "The nightly build failed in the test step.", "category": "alert",
+ "title": "Nightly build failed", "from": "ci-agent", "meta": {"job": 4182, "branch": "main"}}
+```
 
 Bracket tags such as `[cheerfully]` and angle-bracket tags such as `<whisper>...</whisper>` are passed to Fish Audio untouched; whether they have an effect depends on the model. Before speaking, the app removes URLs, emoji and Markdown decoration (`*`, backticks, leading `#` and `>`). The history keeps the original text. With an `irodori` model the tags are not read aloud either: they are taken out of the text and turned into a style caption ([details](#voice-and-acting-tags-with-irodori-tts)).
 
@@ -305,7 +315,7 @@ The file holds the same JSON as the other routes, plus an `id`:
 - **One message, one file.** Do not append messages to a single shared file: two writers, or a writer and the sync service, would overwrite each other.
 - **File name**: `YYYYMMDD-HHMMSS-<first 8 characters of the id>.json`, for example `20260115-091000-3f2b8c1e.json`. Only names ending in `.json` are read. Names ending in `.part` or `.tmp`, names starting with `.` or `~`, and subfolders are ignored, so write under a `.part` name and rename when you can.
 - **`id`**: a string unique to the message, 1 to 64 letters, digits, `.`, `_` or `-`. A UUID is a good choice. The app records every id it has handled in `shared_seen.json` in its own folder (kept for 7 days) and never speaks the same id twice, even after a restart, when the sync service delivers a file again, or when it creates a conflict copy under another name. A file without a usable `id` is told apart by its file name instead.
-- **Limits**: 64 KB per file and 2,000 characters of `text`. `text` must be a non-empty string; `category`, `model` and `voice`, when present, must be strings. A file that fails these checks is noted in `logs/app.log` and left alone.
+- **Limits**: 64 KB per file and 2,000 characters of `text`. `text` must be a non-empty string; `category`, `model` and `voice`, when present, must be strings. A file that fails these checks is noted in `logs/app.log` and left alone. A bad `title`, `from` or `meta` does not fail the file: that field alone is ignored.
 - **Half-synced files**: a file that cannot be read or is not valid JSON yet is tried again on each of the next checks, five times in all, and then given up with a line in the log. If the file changes later, it is tried again.
 - **Order**: by the file's modification time, then by file name.
 - **Expiry**: a file whose modification time is more than 15 minutes old is never spoken. Files that piled up while the app was closed do not all play when it starts.
@@ -360,7 +370,7 @@ Besides text to speak, the app accepts a small set of commands as JSON, so that 
  "state": "idle", "queue": 0,
  "shared_folder": {"enabled": false, "commands": false},
  "irodori": {"state": "unloaded", "pattern": null},
- "version": "0.13.0"}
+ "version": "0.14.0"}
 ```
 
 | Field | Meaning |
@@ -447,11 +457,26 @@ From top to bottom:
 Right-click a row (or select it and use the buttons above the list):
 
 - **Replay** plays the stored audio again without calling Fish Audio. Double-clicking the row does the same. If the row was never spoken (for example "Filtered out"), it is generated now.
+- **Speak now** speaks the row once, right away, whatever its status is. Use it to pick up a message that was not spoken: a row that says "Filtered out" or "Discarded (speech off)" is generated and played even while its tag is unticked or speech is off. The filter and the speech switch are not changed. (It does the same work as Replay; it is there under the name you look for when a message was missed.)
+- **Edit…** opens a window where you can change the row's tag, title and text. The **Edit…** button beside the box under the history does the same. See [Editing a history row](#editing-a-history-row). Command rows cannot be edited or spoken, and the two items are not shown for them.
 - **Replay with another model or voice** uses the model and the voice chosen in the "Replay selected with another model or voice" row. The voice starts as "Same voice as the original"; pick one from the [voice list](#the-voice-list) or type an ID to hear the same text in another voice. If audio for the same text, voice and model is already cached it is reused; otherwise it is generated and a new row marked "(regenerated)" is added, so you can compare models and voices side by side. The settings are not changed.
 - **Copy text** puts the original text on the clipboard, acting tags included.
 - **Export as MP3…** converts the cached audio to MP3 and asks where to save it. The suggested file name contains the date, time, tag and model. The item is greyed out when the audio is no longer cached (only the newest 50 are kept); replay the row once to create it again.
 
 In the Model column, "(requested)" marks a model the sender asked for in the message, and "(regenerated)" a row made by replaying with another model or voice.
+
+In the Text column, a message that came with a `title` shows it first, as `«title» text`, so you can scan the list by heading without opening rows. The box under the history shows the selected row in full: its title, the sender's name (`from`), the text, and `meta` as formatted JSON.
+
+#### Editing a history row
+
+The history is a log you can correct and pick up from later. A message that came in as chat may turn out to be a question: retag it, fix the wording, and have it spoken.
+
+- Select a row and press **Edit…** beside the box under the history, or right-click the row and choose **Edit…**. Double-click still replays.
+- You can change the **Tag** (one of the registered tags), the **Title** (add one to a row that has none, or empty the field to remove it) and the **Text**.
+- **Save** only saves. **Save and speak** saves and then speaks that one row once, right away, whatever the tag filter, the speech switch and the row's status are. It does not change the filter: later messages with that tag are still filtered as before.
+- **The original is kept.** The first time a row is edited, the app stores its original text and tag (`original_text` and `original_category` in `history.json`) and never overwrites them on later edits. The row is marked "· edited" in the Status column, and the box under the history shows when it was edited and the original text and tag below the current text.
+- **The edited text is what is spoken** from then on, by Replay, Speak now and Replay with another model or voice. When the text changes, the cached audio for the row is discarded, so the old audio is never played for the new text; the next play generates it again. Changing only the tag or the title keeps the audio.
+- A row that is being generated or played at that moment cannot be saved; save again when it has finished.
 
 The Voice column shows the name from the [voice list](#the-voice-list), or the start of the voice ID (`0a1b2c3d…`) if the voice has no name. If two voices have the same name, the start of the ID follows the name. "Default" means no voice was specified, so Fish Audio used its default voice. "—" means no audio was generated, or the row was saved before the app recorded voices. For speech made by Irodori-TTS it shows the name of the reference audio file.
 
@@ -490,9 +515,10 @@ Rest the mouse on a control for about half a second and a short explanation appe
 | Write and speak… | Open the window for writing text and speaking it on the spot |
 | Replay selected | Replay the selected history row (double-click does the same) |
 | Replay selected with another model or voice | Reuses cached audio for the same text, voice and model; otherwise generates it and adds a row marked "(regenerated)" |
-| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Voice actually used, Gen. time (from receiving the message to finished audio), Status, Text (the original text) |
-| Box under the history | Full original text of the selected row |
-| Right-click menu | Replay, Replay with another model or voice, Copy text, Export as MP3… |
+| History columns | Time, Tag, Route (WebSocket / HTTP / Folder (SSH) / Shared folder / In app), Sender IP, Model actually used, Voice actually used, Gen. time (from receiving the message to finished audio), Status ("· edited" is added for an edited row), Text (the text, with the sender's `title` in front when there is one) |
+| Box under the history | Full text of the selected row, with the sender's title, name (`from`) and `meta`; for an edited row, also the original text and tag |
+| Edit… (beside the box) | Edit the tag, title and text of the selected row. See [Editing a history row](#editing-a-history-row) |
+| Right-click menu | Replay, Speak now, Replay with another model or voice, Edit…, Copy text, Export as MP3… |
 | Server: listening on :8765, connections N | The server is listening on that port, with N WebSocket connections |
 | Copy token | Copy the shared token to the clipboard |
 
